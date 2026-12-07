@@ -25,17 +25,7 @@ export function noteWidget(
     action: () => void,
     shortcut?: string,
   ) {
-    const button = actionButton(caption, icon);
-    if (shortcut) {
-      const keys = document.createElement("span");
-      keys.className = "ui-shortcut";
-      for (const label of shortcut.split(" ")) {
-        const key = document.createElement("kbd");
-        key.textContent = label;
-        keys.append(key);
-      }
-      button.append(keys);
-    }
+    const button = actionButton(caption, icon, shortcut);
     button.onclick = action;
     parent.append(button);
     return button;
