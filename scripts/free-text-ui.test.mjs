@@ -3,6 +3,17 @@ import assert from 'node:assert/strict';
 import {chromium} from 'playwright-core';
 import {buildWidget} from './build-widget.mjs';
 import {mountActivity} from './module-host.mjs';
+async function checkEditableAnswer(frame, name) {
+ const input = frame.getByRole('textbox', {name, exact:true});
+ await input.waitFor();
+ for (const value of ['', 'A draft', '']) {
+  await input.fill(value);
+  assert.equal(await input.inputValue(), value);
+  assert.equal(await input.getAttribute('placeholder'), 'Write your answer…');
+  assert.equal(await input.evaluate(el => el.matches(':placeholder-shown')), value === '');
+  assert.equal(await frame.getByText(/^(Your answer|Your follow-up response)$/).filter({visible:true}).count(), 0);
+ }
+}
 for (const width of [360,640]) for (const colorScheme of ['light','dark']) test(`written composer and original-card delivery ${width} ${colorScheme}`,async t=>{
  const browser=await chromium.launch();t.after(()=>browser.close());const page=await browser.newPage({viewport:{width,height:800},colorScheme});page.setDefaultTimeout(5000);
  const module={id:'question',type:'freeText',content:{prompt:'Define a square',criteria:'Four equal sides and right angles'},attempts:[],knowledgeSourceRefs:[]};
@@ -16,7 +27,9 @@ for (const width of [360,640]) for (const colorScheme of ['light','dark']) test(
    window.deliverAssessment({attempts:[]});
    if(getSelection().toString()!=='Define a square') throw Error('Assessment cleared prompt selection');
    getSelection().removeAllRanges();
- });await input.fill('Four equal sides');await input.press('Enter');await input.press('a');assert.equal(calls.length,0);
+ });
+ await checkEditableAnswer(frame, 'Your answer');
+ await input.fill('Four equal sides');await input.press('Enter');await input.press('a');assert.equal(calls.length,0);
  await input.evaluate(el=>{el.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',ctrlKey:true,isComposing:true,bubbles:true}));el.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',ctrlKey:true,repeat:true,bubbles:true}));});assert.equal(calls.length,0);
  const submit=frame.getByRole('button',{name:'Submit answer',exact:true});const before=await submit.boundingBox();const field=await input.boundingBox();
  assert.ok(before.y >= field.y + field.height);
@@ -26,7 +39,9 @@ for (const width of [360,640]) for (const colorScheme of ['light','dark']) test(
  await input.press(width===360?'Meta+Enter':'Control+Enter');await frame.locator('button[aria-busy=true]').waitFor();assert.equal((await submit.boundingBox()).width,before.width);assert.equal((await submit.boundingBox()).height,before.height);assert.equal(await submit.locator('.ui-button-content').evaluate(el=>getComputedStyle(el).opacity),'0');await frame.getByText('1 of 1 answered · 1 saving',{exact:true}).waitFor();assert.equal(await frame.getByText('Next module',{exact:true}).count(),0);
  release();await frame.getByText(/Request sent to chat/).waitFor();await frame.getByText('1 of 1 answered · 1 awaiting marking',{exact:true}).waitFor();assert.equal(calls.length,1);const args=calls[0].arguments;
  const attempt={id:args.attemptId,moduleId:'question',answer:args.answer,choiceIndices:[],attemptedAt:'2026-01-01',assessment:{outcome:'partial',feedback:'Consider a rhombus.',followUp:'What about angles?',explanation:false}};
- await frame.locator('main').evaluate((_,attempt)=>window.deliverAssessment({attempts:[attempt]}),attempt);await frame.getByText('What about angles?',{exact:true}).waitFor();await frame.getByText('1 of 1 answered · 1 with follow-up',{exact:true}).waitFor();await input.fill('My draft');await input.focus();
+ await frame.locator('main').evaluate((_,attempt)=>window.deliverAssessment({attempts:[attempt]}),attempt);await frame.getByText('What about angles?',{exact:true}).waitFor();await frame.getByText('1 of 1 answered · 1 with follow-up',{exact:true}).waitFor();await frame.getByRole('heading',{name:'Your response',exact:true}).waitFor();
+ await checkEditableAnswer(frame, 'Your follow-up response');
+ await input.fill('My draft');await input.focus();
  await frame.locator('main').evaluate((_,attempt)=>window.deliverAssessment({attempts:[attempt]}),attempt);assert.equal(await input.inputValue(),'My draft');assert.equal(await input.evaluate(el=>el===document.activeElement),true);assert.equal(await frame.getByText('Consider a rhombus.',{exact:true}).count(),1);assert.equal(await frame.getByText('Next module',{exact:true}).count(),0);
 });
 
