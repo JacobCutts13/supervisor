@@ -49,15 +49,21 @@ test('agent text preserves Markdown and Unicode, retries and ownership, and reje
   await assert.rejects(access.validateRefs([{knowledgeSourceId:first.knowledgeSourceId,snippet:'made up'}]));
   const original = 'Unrelated introduction. '.repeat(100) + 'Cafe\u0301\t  important\r\npassage 🦉.';
   const cited = await access.createText('Long source', original);
-  const result = await client.callTool({name:'create_modules',arguments:{modules:[{
+  const createModule = () => client.callTool({name:'create_modules',arguments:{modules:[{
     type:'summary',content:{text:'A short summary.'},
     knowledgeSourceRefs:[{knowledgeSourceId:cited.knowledgeSourceId,snippet:'Café important passage 🦉.'}],
   }]}});
+  const result = await createModule();
   assert.ok(!result.isError, JSON.stringify(result));
   const moduleId = result.structuredContent.modules[0].id;
   assert.equal(result._meta.evidencePreviews[moduleId][0].excerpt, 'Cafe\u0301\t  important\r\npassage 🦉.');
   assert.equal(result._meta.evidencePreviews[moduleId][0].page, undefined);
   assert.ok(!result._meta.evidenceUrls[moduleId][0].includes('#page='));
+  files.delete('alice/' + cited.knowledgeSourceId);
+  const replay = await createModule();
+  assert.equal(replay.structuredContent.modules[0].id, moduleId);
+  assert.deepEqual(replay._meta.evidencePreviews[moduleId], [null]);
+  assert.deepEqual(replay._meta.evidenceUrls[moduleId], [null]);
   const other = createSourceAccess('bob','key','https://example.com',store);
   await assert.rejects(other.readPages(first.knowledgeSourceId));
   assert.notEqual((await other.createText('Notes',content)).knowledgeSourceId,first.knowledgeSourceId);

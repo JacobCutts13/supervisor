@@ -37,6 +37,34 @@ export function createSourceAccess(
       format: source.file.format,
     };
   }
+  function pagesFrom(source: Awaited<ReturnType<typeof read>>, startPage: number) {
+    if (source.format === "text") {
+      if (startPage !== 1) throw Error("Text sources have no PDF pages.");
+      return { title: source.title, content: source.pages[0], provenance: "Agent-supplied text", pages: [] as { page: number; text: string }[] };
+    }
+    if (
+      !Number.isInteger(startPage) ||
+      startPage < 1 ||
+      startPage > source.pages.length
+    ) {
+      throw Error("Choose a page in the original PDF.");
+    }
+    const pages: { page: number; text: string }[] = [];
+    let characters = 0;
+    let page = startPage;
+    for (; page <= source.pages.length && pages.length < 5; page++) {
+      const text = source.pages[page - 1];
+      if (pages.length && characters + text.length > 32000) break;
+      pages.push({ page, text });
+      characters += text.length;
+    }
+    return {
+      title: source.title,
+      pageCount: source.pages.length,
+      pages,
+      ...(page <= source.pages.length ? { nextPage: page } : {}),
+    };
+  }
   return {
     origin,
     userId,
@@ -70,33 +98,7 @@ export function createSourceAccess(
       };
     },
     async readPages(id: string, startPage = 1) {
-      const source = await read(id);
-      if (source.format === "text") {
-        if (startPage !== 1) throw Error("Text sources have no PDF pages.");
-        return { title: source.title, content: source.pages[0], provenance: "Agent-supplied text", pages: [] as { page: number; text: string }[] };
-      }
-      if (
-        !Number.isInteger(startPage) ||
-        startPage < 1 ||
-        startPage > source.pages.length
-      ) {
-        throw Error("Choose a page in the original PDF.");
-      }
-      const pages: { page: number; text: string }[] = [];
-      let characters = 0;
-      let page = startPage;
-      for (; page <= source.pages.length && pages.length < 5; page++) {
-        const text = source.pages[page - 1];
-        if (pages.length && characters + text.length > 32000) break;
-        pages.push({ page, text });
-        characters += text.length;
-      }
-      return {
-        title: source.title,
-        pageCount: source.pages.length,
-        pages,
-        ...(page <= source.pages.length ? { nextPage: page } : {}),
-      };
+      return pagesFrom(await read(id), startPage);
     },
     evidenceUrl(id: string, page?: number) {
       return sourceLink(origin, key, userId, id, "read") + (page ? "#page=" + page : "");
@@ -142,6 +144,12 @@ export function createSourceAccess(
           );
         }
       }
+      // Only valid inside this create_modules call, after every reference passed.
+      return async (id: string, page = 1) => {
+        const source = sources.get(id);
+        if (!source) throw Error("Source was not validated.");
+        return pagesFrom(source, page);
+      };
     },
   };
 }
