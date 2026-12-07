@@ -217,6 +217,10 @@ test("fullscreen follows the chosen diagram and restores step, note and keyboard
   const second = frame.locator('iframe[title="Second circle"]:visible');
   const graphic = second.contentFrame();
   const inlineSize = await second.boundingBox();
+  const controlSize = await expand.nth(1).boundingBox();
+  assert.ok(controlSize.width <= 40 && controlSize.height <= 40);
+  assert.ok(Math.abs(controlSize.x + controlSize.width - inlineSize.x - inlineSize.width) <= 4);
+  assert.ok(controlSize.y < inlineSize.y);
   await assertFitsViewport(graphic.locator("svg"));
   await frame.getByRole("slider").nth(1).press("ArrowRight");
   await expand.nth(1).press("Enter");

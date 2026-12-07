@@ -141,8 +141,16 @@ export function noteWidget(
         line.textContent =
           (entry.author === "agent" ? "Agent · " : "You · ") + entry.body;
         editor.append(line);
-        if (entry.author === "user")
-          control(line, "Edit", "✎", () => open(anchor, note, entry));
+        if (entry.author === "user") {
+          const editButton = document.createElement("button");
+          editButton.type = "button";
+          editButton.className = "note-edit";
+          editButton.title = "Edit note";
+          editButton.setAttribute("aria-label", editButton.title);
+          editButton.innerHTML = '<svg aria-hidden="true" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="m4 16-1 5 5-1L21 7l-4-4zM14 6l4 4"/></svg>';
+          editButton.onclick = () => open(anchor, note, entry);
+          line.append(editButton);
+        }
       }
       const box = document.createElement("textarea");
       box.setAttribute("aria-label", edit ? "Edit your note" : "Add a note");
@@ -191,10 +199,11 @@ export function noteWidget(
             drafts.delete(key);
             ids.delete(key + ":message");
             CSS.highlights?.delete("note-selection");
+            const returnFocus = document.hasFocus() && (editor.contains(document.activeElement) || document.activeElement === document.body);
             editor.hidden = true;
             refresh();
             const savedMark = document.querySelector<HTMLElement>('[data-note="' + id + '"]');
-            if (savedMark) { suppressPreview = true; savedMark.focus({ preventScroll: true }); }
+            if (returnFocus && savedMark) { suppressPreview = true; savedMark.focus({ preventScroll: true }); }
           } catch (error) {
             status.textContent =
               error instanceof Error

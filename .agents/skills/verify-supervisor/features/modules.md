@@ -54,6 +54,8 @@ Choice rows submit on click, Enter or Space; there are no radio circles or separ
 
 Run `node --test scripts/answer-latency.test.mjs` for gated persistence, rapid answers and lost-response retry behavior. The server idempotency and same-ID replay case lives in `scripts/pilot-local.test.mjs`. Run `node scripts/benchmark-interactions.mjs` separately from tests/builds for the synthetic AppBridge timing report. Actual Claude-host latency is unmeasured by this harness.
 
+Each question has its own Practice card with batch-wide progress. The diagram’s top-right arrow button toggles fullscreen when the host supports it. The pencil beside a learner note opens the editor. Run `scripts/lesson-scroll.test.mjs` with Node’s test runner to check card spacing and track both iframe and host scroll through Continue, note edits and save acknowledgements.
+
 Summary Continue reveals immediately, with no tool round trip on the reveal path. Completion acknowledgements update status in place and never apply response notes or module snapshots. Failed writes hold later writes until retry; final chat generation waits for the ordered saves. `summary-latency.test.mjs` covers gated responses, rapid summary/question/summary sequences, failed/lost saves, retry and host result delivery.
 
 ## Multiple correct selections
