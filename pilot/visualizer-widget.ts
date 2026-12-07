@@ -1,5 +1,51 @@
 import { visualizerSteps } from "./visualizer.js";
 
+const diagramFont = "16px system-ui";
+
+// The scriptless frame has an opaque origin. Measure the validated step using
+// its own font in an isolated layout tree before passing it to the frame.
+function fitLabels(step: string) {
+  if (!step.includes("viewBox=") || !step.includes("<text")) return step;
+  const host = document.createElement("div");
+  host.style.cssText = "position:fixed;visibility:hidden;pointer-events:none";
+  host.setAttribute("aria-hidden", "true");
+  const shadow = host.attachShadow({ mode: "closed" });
+  shadow.innerHTML = step;
+  const svg = shadow.querySelector("svg")!;
+  host.style.font = diagramFont;
+  document.body.append(host);
+  try {
+    const { x, y, width, height } = svg.viewBox.baseVal;
+    let left = x;
+    let top = y;
+    let right = x + width;
+    let bottom = y + height;
+    for (const label of svg.querySelectorAll("text")) {
+      const box = label.getBBox();
+      left = Math.min(left, box.x);
+      top = Math.min(top, box.y);
+      right = Math.max(right, box.x + box.width);
+      bottom = Math.max(bottom, box.y + box.height);
+    }
+    const scale = Math.max((right - left) / width, (bottom - top) / height);
+    // A distant label must not shrink an otherwise usable diagram to a speck.
+    if (scale <= 1 || scale > 1.25) return step;
+    // Glyph bounds can round differently at the final iframe scale.
+    const fittedScale = Math.min(1.25, scale + 0.02);
+    const fittedWidth = width * fittedScale;
+    const fittedHeight = height * fittedScale;
+    const bounds = [
+      (left + right - fittedWidth) / 2,
+      (top + bottom - fittedHeight) / 2,
+      fittedWidth,
+      fittedHeight,
+    ];
+    return step.replace(/viewBox="[^"]+"/, `viewBox="${bounds.join(" ")}"`);
+  } finally {
+    host.remove();
+  }
+}
+
 export function visualizer(
   content: { html: string; title: string },
   step: number,
@@ -20,8 +66,8 @@ export function visualizer(
   frame.tabIndex = -1;
   const show = (index: number) => {
     frame.srcdoc =
-      `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><style>:root{color-scheme:light dark}body{margin:0;font:16px system-ui}svg{width:100%;height:100vh}svg:where(:not([fill])){fill:currentColor}.c-blue{fill:#377ec0}@media(prefers-reduced-motion:no-preference){svg{animation:appear .18s ease-out}@keyframes appear{from{opacity:.5}}}</style>` +
-      steps[index];
+      `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><style>:root{color-scheme:light dark}body{margin:0;font:${diagramFont}}svg{width:100%;height:100vh}svg:where(:not([fill])){fill:currentColor}.c-blue{fill:#377ec0}@media(prefers-reduced-motion:no-preference){svg{animation:appear .18s ease-out}@keyframes appear{from{opacity:.5}}}</style>` +
+      fitLabels(steps[index]);
   };
   show(step);
   container.append(frame);
