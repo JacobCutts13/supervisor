@@ -68,7 +68,7 @@ Run `node --test scripts/free-text.test.mjs scripts/free-text-ui.test.mjs script
 
 ### Written practice hierarchy and progress
 
-Practice counts both question types once; follow-up attempts do not increase the denominator. Qualifiers distinguish saving, unconfirmed, awaiting marking and follow-up states. Mixed sets must not display a multiple-choice-only completion score. Authored prompt paragraphs remain distinct without editing raw offsets. Written responses, truthful assessment outcomes and follow-ups have separate labels; module provenance appears once beside the prompt.
+Practice counts both question types once; follow-up attempts do not increase the denominator. Qualifiers distinguish saving, unconfirmed, awaiting marking and follow-up states. Mixed sets must not display a multiple-choice-only completion score. Authored prompt paragraphs remain distinct without editing raw offsets. Submitted answers retain their exact text in the disabled composer. The assessment appears beneath the answer, and only an actual follow-up opens another editable field. Submitting automatically requests marking after save confirmation; module provenance appears once beside the prompt.
 
 `free-text-ui.test.mjs` additionally covers all four assessment outcomes at 360/640 light/dark, saved notes on written answer/feedback/follow-up and prompt raw offsets, stable geometry after highlight saves, and same-attempt failure retry. `docs/practice-ui-audit.md` records live reference provenance and native-host limitations.
 

@@ -190,3 +190,12 @@ main[data-modules] .assessment p:last-child { margin-bottom: 0; }
 .ui-composer.written-input { background: var(--fill); --composer-focus: var(--focus); }
 .ui-toolbar.written-actions { justify-content: flex-end; margin-top: 8px; padding: 0; }
 .written-actions[hidden] { display: none; }
+
+/* The selectable note surface shares the submitted field’s text and scroll bounds. */
+.written-input:has(.written-answer-passage) { position: relative; }
+main[data-modules] .written-input .written-answer-passage {
+  position: absolute; inset: 0; box-sizing: border-box; overflow: auto;
+  padding: 8px; border-radius: inherit; background: var(--fill);
+  font: inherit; line-height: normal; white-space: pre-wrap; overflow-wrap: break-word;
+}
+.written-actions + [role="status"]:empty { display: none; }

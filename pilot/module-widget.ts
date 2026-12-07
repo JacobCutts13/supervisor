@@ -84,6 +84,12 @@ export function mountModules(
   );
   function passage(el: HTMLElement, moduleId: string, field: Passage["field"]) {
     const source = el.textContent ?? "";
+    if (field.startsWith("answer:")) {
+      if (!widgetKey) { el.remove(); return; }
+      el.classList.add("written-answer-passage", "markdown");
+      bindNote(el, moduleId, field, notes, source);
+      return;
+    }
     const positions = markdown(el, source, field !== "text");
     if (widgetKey) bindNote(el, moduleId, field, notes, source, positions);
   }
