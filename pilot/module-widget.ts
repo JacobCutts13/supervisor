@@ -1,5 +1,5 @@
 import { visualizer } from "./visualizer-widget.js";
-import { freeTextWidget } from "./free-text-widget";
+import { freeTextWidget, mergeWrittenAttempts } from "./free-text-widget";
 import type { Attempt } from "./modules";
 import { actionButton, setButtonLoading } from "./ui";
 import { markdown } from "./markdown";
@@ -48,6 +48,7 @@ export function mountModules(
       const saved = (response.structuredContent?.modules as PresentedModule[] | undefined)?.find(m => m.id === moduleId);
       if (!saved?.attempts.some(attempt => attempt.id === expected)) throw Error("Could not confirm the saved answer.");
     }
+    if (typeof response._meta?.attemptEvents === "string") grants.set(moduleId, response._meta.attemptEvents);
     slot.complete();
     writeSlots.delete(key);
     return response;
@@ -90,38 +91,123 @@ export function mountModules(
   let receivedResult = false;
   const evidencePreviews = new Map<string, (SourcePreview | null)[]>();
   const evidenceUrls = new Map<string, (string | null)[]>();
-  let events: EventSource | undefined;
-  let eventsUrl: string | undefined;
-  let eventsDisconnected = false;
-  function rememberLinks(meta?: Record<string, unknown>) {
-    if (typeof meta?.attemptEvents === "string" && meta.attemptEvents !== eventsUrl) {
-      events?.close(); eventsUrl = meta.attemptEvents; events = new EventSource(eventsUrl);
-      events.onerror = () => { eventsDisconnected = true; render(); };
-      events.onmessage = event => {
-        let changed = eventsDisconnected;
-        eventsDisconnected = false;
-        try {
-          const data = JSON.parse(event.data) as { attempts?: Attempt[] };
-          if (!Array.isArray(data.attempts)) return;
-          for (const module of modules) {
-            if (module.type !== "freeText") continue;
-            for (const incoming of data.attempts.filter(a => a.moduleId === module.id)) {
-              const known = module.attempts.find(a => a.id === incoming.id);
-              if (known && known.answer === incoming.answer && incoming.assessment && !known.assessment) {
-                known.assessment = incoming.assessment;
-                changed = true;
-              }
-              else if (!known && incoming.previousAttemptId === module.attempts.at(-1)?.id) {
-                module.attempts.push(incoming);
-                changed = true;
-              }
+  const grants = new Map<string, string>();
+  const streams = new Map<string, { source: EventSource; failed: boolean; timer?: ReturnType<typeof setTimeout> }>();
+  const renewing = new Set<string>();
+  const retryTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  let hidden = false;
+  function outstanding(module: PresentedModule) {
+    const latest = module.attempts.at(-1);
+    return module.type === "freeText" && latest?.answer !== undefined && !latest.assessment &&
+      !pending.has(module.id) && !failures.has(module.id) ? latest : undefined;
+  }
+  function stop(url: string) {
+    const stream = streams.get(url);
+    if (!stream) return;
+    streams.delete(url);
+    clearTimeout(stream.timer);
+    stream.source.close();
+  }
+  function syncStreams() {
+    const needed = new Set<string>();
+    const active = new Set<string>();
+    for (const module of modules) {
+      const url = grants.get(module.id);
+      const attempt = outstanding(module);
+      if (hidden || !attempt) continue;
+      active.add(attempt.id);
+      if (url) needed.add(url);
+      else void reconnect(module, attempt);
+    }
+    for (const [id, timer] of retryTimers) if (!active.has(id)) {
+      clearTimeout(timer);
+      retryTimers.delete(id);
+    }
+    for (const url of streams.keys()) if (!needed.has(url)) stop(url);
+    for (const url of needed) {
+      if (streams.has(url)) continue;
+      const source = new EventSource(url);
+      const stream: NonNullable<ReturnType<typeof streams.get>> = { source, failed: false };
+      streams.set(url, stream);
+      const fail = () => {
+        if (streams.get(url) !== stream || stream.failed) return;
+        stream.failed = true;
+        for (const module of modules) {
+          const attempt = outstanding(module);
+          if (grants.get(module.id) === url && attempt) void reconnect(module, attempt);
+        }
+      };
+      source.onerror = () => {
+        if (streams.get(url) !== stream) return;
+        stream.timer ??= setTimeout(fail, source.readyState === EventSource.CLOSED ? 2000 : 12000);
+      };
+      source.onmessage = event => {
+        if (streams.get(url) !== stream) return;
+        let attempts: Attempt[];
+        try { attempts = JSON.parse(event.data).attempts; } catch { return; }
+        if (!Array.isArray(attempts)) return;
+        clearTimeout(stream.timer);
+        stream.timer = undefined;
+        let changed = stream.failed;
+        stream.failed = false;
+        for (const module of modules) {
+          if (module.type !== "freeText" || grants.get(module.id) !== url) continue;
+          for (const incoming of attempts.filter(a => a.moduleId === module.id)) {
+            const known = module.attempts.find(a => a.id === incoming.id);
+            if (known && known.answer === incoming.answer && incoming.assessment && !known.assessment) {
+              known.assessment = incoming.assessment;
+              changed = true;
+            } else if (!known && incoming.previousAttemptId === module.attempts.at(-1)?.id) {
+              module.attempts.push(incoming);
+              changed = true;
             }
           }
-          if (changed) render();
-        } catch { /* Ignore malformed delivery; reconnect replays durable state. */ }
+        }
+        if (changed) render();
       };
-      window.addEventListener("pagehide", () => events?.close(), { once: true });
     }
+  }
+  window.addEventListener("pagehide", () => { hidden = true; syncStreams(); });
+  window.addEventListener("pageshow", () => { hidden = false; syncStreams(); });
+  async function reconnect(module: PresentedModule, attempt: Attempt) {
+    if (renewing.has(attempt.id) || retryTimers.has(attempt.id)) return;
+    renewing.add(attempt.id);
+    let recovered = false;
+    let changed = false;
+    try {
+      const response = await app.callServerTool({ name: "answer_question", arguments: {
+        moduleId: module.id, attemptId: attempt.id, answer: attempt.answer, previousAttemptId: attempt.previousAttemptId,
+      } });
+      const current = modules.find(m => m.id === module.id);
+      if (response.isError || !current || outstanding(current)?.id !== attempt.id) return;
+      const saved = (response.structuredContent?.modules as PresentedModule[] | undefined)?.find(m => m.id === module.id);
+      const durable = saved?.attempts.find(a => a.id === attempt.id && a.answer === attempt.answer);
+      if (!saved || !durable) return;
+      current.attempts = mergeWrittenAttempts(current.attempts, saved.attempts);
+      changed = Boolean(durable.assessment);
+      recovered = changed;
+      const url = response._meta?.attemptEvents;
+      if (typeof url === "string") {
+        if (streams.get(url)?.failed) stop(url);
+        grants.set(module.id, url);
+        recovered = true;
+      }
+    } catch { /* Keep the saved attempt available for another retry. */ }
+    finally {
+      renewing.delete(attempt.id);
+      if (recovered) {
+        if (changed) render(); else syncStreams();
+      } else if (!hidden && modules.some(m => outstanding(m)?.id === attempt.id)) {
+        retryTimers.set(attempt.id, setTimeout(() => {
+          retryTimers.delete(attempt.id);
+          const current = modules.find(m => m.id === module.id);
+          if (!hidden && current && outstanding(current)?.id === attempt.id &&
+              (!grants.has(current.id) || streams.get(grants.get(current.id)!)?.failed)) void reconnect(current, attempt);
+        }, 12000));
+      }
+    }
+  }
+  function rememberLinks(meta?: Record<string, unknown>) {
     if (typeof meta?.noteWidgetKey === "string") widgetKey = meta.noteWidgetKey;
     if (meta?.grading && typeof meta.grading === "object") {
       for (const [id, value] of Object.entries(meta.grading)) {
@@ -155,6 +241,10 @@ export function mountModules(
     if (revision === noteRevision && Array.isArray(snapshot.notes)) notes = snapshot.notes as Note[];
     modules = (snapshot.modules as PresentedModule[]).map((incoming) => {
       const current = modules.find((m) => m.id === incoming.id);
+      if (current?.type === "freeText" && incoming.type === "freeText") {
+        incoming.attempts = mergeWrittenAttempts(current.attempts, incoming.attempts);
+        return incoming;
+      }
       return current && current.attempts.length > incoming.attempts.length
         ? current
         : incoming;
@@ -200,6 +290,7 @@ export function mountModules(
       || root.querySelector(".note-editor:not([hidden])"));
   }
   function render(focusModuleId?: string) {
+    syncStreams();
     if (passageInteractionActive()) {
       if (deferredRender === undefined) deferredRender = setTimeout(() => {
         deferredRender = undefined;
@@ -294,16 +385,7 @@ export function mountModules(
         passage(text, module.id, "text");
       } else if (module.type === "freeText") {
         card.append(freeText(module));
-        if (eventsDisconnected) {
-          const connection = document.createElement("p"); connection.setAttribute("role", "status"); connection.textContent = "Feedback connection interrupted. Reconnecting…"; card.append(connection);
-          const latest = module.attempts.at(-1);
-          if (latest?.answer !== undefined) button("Reconnect feedback", card, () => {
-            void app.callServerTool({ name: "answer_question", arguments: { moduleId: module.id, attemptId: latest.id, answer: latest.answer, previousAttemptId: latest.previousAttemptId } }).then(response => {
-              if (response.isError) throw Error();
-              rememberLinks(response._meta);
-            }).catch(() => { connection.textContent = "Could not reconnect. Retry when your connection is available."; });
-          });
-        }
+
       } else {
         const previous = module.attempts.at(-1);
         const graded = previous;
@@ -621,6 +703,12 @@ export function mountModules(
   }
   app.ontoolresult = (r) => {
     rememberLinks(r._meta);
+    if (Array.isArray(r.structuredContent?.modules)) {
+      grants.clear();
+      for (const m of r.structuredContent.modules as PresentedModule[]) {
+        if (typeof r._meta?.attemptEvents === "string") grants.set(m.id, r._meta.attemptEvents);
+      }
+    }
     if (apply(r.structuredContent)) receivedResult = true;
   };
   connect().catch(() => {
