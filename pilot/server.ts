@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { tutoringInstructions } from "./tutoring.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
@@ -9,7 +10,6 @@ import { z } from "zod";
 import { view, type Session } from "./state.js";
 import {
   registerModuleTools,
-  modulesUri,
   answerModule,
   moduleAnswer,
 } from "./modules.js";
@@ -32,7 +32,10 @@ export function createServer(
     registerNoteTools(server, store, access);
     registerFeedbackTool(server, store, access.userId);
   }
-  registerModuleTools(server, store, access);
+  const modulesHtml = html.replace("<main ", '<main data-modules="true" ');
+  const digest = createHash("sha256").update(modulesHtml).digest("hex");
+  const modulesUri = `ui://supervisor/modules-${digest}.html`;
+  registerModuleTools(server, store, modulesUri, access);
   if (access) registerSourceTools(server, access, store);
   if (access) registerAppResource(server, "Upload a knowledge source", "ui://supervisor/upload_knowledge_source.html", {}, async () => ({
     contents: [{
@@ -42,16 +45,17 @@ export function createServer(
       _meta: { ui: { csp: { connectDomains: [new URL(access.origin).origin] } } },
     }],
   }));
-  registerAppResource(server, "Modules", modulesUri, {}, async () => ({
-    contents: [
-      {
-        uri: modulesUri,
+  // Existing chats can still request the original unversioned resource.
+  for (const resourceUri of [modulesUri, "ui://supervisor/modules.html"]) {
+    registerAppResource(server, resourceUri === modulesUri ? "Modules" : "Legacy modules", resourceUri, {}, async () => ({
+      contents: [{
+        uri: resourceUri,
         ...(access?.origin && { _meta: { ui: { csp: { connectDomains: [new URL(access.origin).origin] } } } }),
         mimeType: RESOURCE_MIME_TYPE,
-        text: html.replace("<main ", '<main data-modules="true" '),
-      },
-    ],
-  }));
+        text: modulesHtml,
+      }],
+    }));
+  }
   const result = (session: Session) => {
     const snapshot = view(session);
     return {

@@ -73,6 +73,19 @@ async function learner(t, access, html = "", sessionStore) {
   return { connect, store, saved: () => session };
 }
 
+test("a host caching module widgets by URI loads the new renderer after a deployment", async t => {
+  const cache = new Map();
+  for (const html of ["old widget", "new widget", "new widget"]) {
+    const { connect } = await learner(t, undefined, html);
+    const { client } = await connect();
+    const { tools } = await client.listTools();
+    const uri = tools.find(tool => tool.name === "create_modules")._meta.ui.resourceUri;
+    if (!cache.has(uri)) cache.set(uri, (await client.readResource({ uri })).contents[0].text);
+    assert.equal(cache.get(uri), html);
+  }
+  assert.equal(cache.size, 2);
+});
+
 test("pre-existing chapter answers retain replay, stale rejection and completion across module writes", async t => {
   const { connect, store, saved } = await learner(t, { validateRefs: async () => {}, evidenceUrl: () => "https://example.test/source" });
   const q = { skill: "Recall", stem: "Choose A", options: ["A", "B"], correct: 0, why: "A is supported", quote: "A" };
