@@ -90,7 +90,7 @@ export function freeTextWidget(app: App, write: (request: Parameters<App["callSe
           composer.replaceChildren(input);
           group.append(composer); history.append(group);
           const passage = document.createElement("div");
-          passage.textContent = input.value;
+          passage.textContent = attempt.answer ?? "";
           composer.append(passage);
           annotate(passage, current.id, "answer:" + attempt.id);
           if (attempt.assessment) {

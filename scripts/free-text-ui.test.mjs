@@ -68,7 +68,7 @@ for (const width of [360,640]) for (const theme of ['light','dark']) test(`writt
  const module={id:'written',type:'freeText',content:{prompt,criteria:'Reason clearly'},knowledgeSourceRefs:[{anchor:{page:1}}],attempts:[]};
  const choice={id:'choice',type:'multipleChoice',content:{prompt:'Choose one',choices:['One','Two']},knowledgeSourceRefs:[],attempts:[{id:'mc',choiceIndices:[0],correct:true}]};
  const outcomes=['correct','partial','incorrect','unassessable'];
- module.attempts=outcomes.map((outcome,i)=>({id:'a'+i,moduleId:module.id,answer:i===3?'  **Response** 3\n  second line':'Response '+i,choiceIndices:[],attemptedAt:'2026-01-01',assessment:{outcome,feedback:'Feedback '+i,followUp:i===3?'Explain your reasoning.':undefined,explanation:false}}));
+ module.attempts=outcomes.map((outcome,i)=>({id:'a'+i,moduleId:module.id,answer:i===3?'First line\r\n  **Response** 3':'Response '+i,choiceIndices:[],attemptedAt:'2026-01-01',assessment:{outcome,feedback:'Feedback '+i,followUp:i===3?'Explain your reasoning.':undefined,explanation:false}}));
  const writes=[];
  const frame=await mountActivity(page,await buildWidget(),{}, {content:[],structuredContent:{modules:[module,choice],notes:[]},_meta:{noteWidgetKey:'synthetic',evidencePreviews:{written:[{title:'Source',page:1,excerpt:'Recovery.'}]}}},async request=>{writes.push(request);const a=request.arguments;return {content:[],structuredContent:{note:{id:a.noteId,...a.passage,messages:[{...a.message,author:"user"}],unread:false}}};},undefined,{theme});
  await frame.getByText('2 of 2 answered · 1 with follow-up',{exact:true}).waitFor();
@@ -87,7 +87,7 @@ for (const width of [360,640]) for (const theme of ['light','dark']) test(`writt
   assert.equal((await frame.locator('[data-module-id=written]').boundingBox()).height,geometry.height,'saving a note retains card geometry');
   assert.equal(writes.at(-1).arguments.passage.field,field);assert.equal(writes.at(-1).arguments.passage.quote,text);
   if(field==='answer:a3') {
-   assert.equal(writes.at(-1).arguments.passage.start,2);
+   assert.equal(writes.at(-1).arguments.passage.start,14);
    assert.equal(await frame.locator('mark').filter({hasText:text}).evaluate(el=>getComputedStyle(el).whiteSpace),'pre-wrap');
   }
   if(field==='prompt')assert.equal(writes.at(-1).arguments.passage.start,prompt.indexOf('Walk'));
