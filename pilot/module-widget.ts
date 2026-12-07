@@ -190,10 +190,15 @@ export function mountModules(
     render(grading.has(moduleId) ? undefined : moduleId);
   }
   let deferredRender: ReturnType<typeof setTimeout> | undefined;
+  function passageInteractionActive() {
+    const selection = window.getSelection();
+    const anchor = selection?.anchorNode;
+    const element = anchor instanceof Element ? anchor : anchor?.parentElement;
+    return Boolean((!selection?.isCollapsed && element?.closest(".markdown") && root.contains(element))
+      || root.querySelector(".note-editor:not([hidden])"));
+  }
   function render(focusModuleId?: string) {
-    const passageSelection = window.getSelection();
-    const selectingPassage = !passageSelection?.isCollapsed && passageSelection?.anchorNode?.parentElement?.closest(".markdown") && root.contains(passageSelection.anchorNode);
-    if (selectingPassage || root.querySelector(".note-editor:not([hidden])")) {
+    if (passageInteractionActive()) {
       if (deferredRender === undefined) deferredRender = setTimeout(() => {
         deferredRender = undefined;
         if (root.isConnected) render();
@@ -401,9 +406,7 @@ export function mountModules(
               const revealNavigation = navigation;
               const reveal = () => {
                 if (!root.isConnected) return;
-                const passageSelection = window.getSelection();
-    const selectingPassage = !passageSelection?.isCollapsed && passageSelection?.anchorNode?.parentElement?.closest(".markdown") && root.contains(passageSelection.anchorNode);
-    if (selectingPassage || root.querySelector(".note-editor:not([hidden])")) { setTimeout(reveal, 100); return; }
+                if (passageInteractionActive()) { setTimeout(reveal, 100); return; }
                 if (next) {
                   continued.add(module.id); waitingForFeedback.delete(module.id); render();
                   const target = root.querySelector<HTMLElement>('[data-module-id="' + next.id + '"]');
