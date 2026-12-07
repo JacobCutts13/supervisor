@@ -103,6 +103,32 @@ test('written save failure is unconfirmed and retry retains the original attempt
  await frame.getByLabel('Your answer').fill('My answer');await frame.getByRole('button',{name:'Submit answer',exact:true}).click();await frame.getByText('1 of 1 answered · 1 not confirmed',{exact:true}).waitFor();await frame.getByRole('button',{name:'Retry saving answer',exact:true}).click();await frame.getByText('1 of 1 answered · 1 awaiting marking',{exact:true}).waitFor();assert.equal(calls.length,2);assert.deepEqual(calls[1].arguments,calls[0].arguments);assert.equal(await frame.getByLabel('Your answer').inputValue(),'My answer');await frame.getByText(/Ask your tutor in chat/).waitFor();assert.equal(await frame.locator('[aria-busy=true]').count(),0);
 });
 
+for (const delivered of [false, true]) test(`written marking recovers when the host ${delivered ? 'accepts but never marks' : 'rejects the request'}`, async t => {
+ const browser = await chromium.launch();
+ t.after(() => browser.close());
+ const page = await browser.newPage();
+ await page.clock.install();
+ const module = {id:'written',type:'freeText',content:{prompt:'Explain',criteria:'Give a reason'},attempts:[],knowledgeSourceRefs:[]};
+ const writes = [];
+ const frame = await mountActivity(page, await buildWidget(), {}, {content:[],structuredContent:{modules:[module]}}, async request => {
+  writes.push(request.arguments);
+  const {attemptId,answer} = request.arguments;
+  return {content:[],structuredContent:{modules:[{...module,attempts:[{id:attemptId,moduleId:module.id,answer,choiceIndices:[]}]}]}};
+ }, async () => ({isError:!delivered}));
+ const field = frame.getByRole('textbox',{name:'Your answer'});
+ await field.fill('Exact answer');
+ await field.press('Control+Enter');
+ if (delivered) {
+  await frame.getByText(/press Send/).waitFor();
+  await page.clock.fastForward(65_000);
+ }
+ await frame.getByText(/Ask your tutor in chat/).waitFor();
+ assert.equal(await frame.getByRole('button',{name:'Submit answer'}).count(),0);
+ assert.equal(await field.inputValue(),'Exact answer');
+ assert.equal(await field.isDisabled(),true);
+ assert.equal(writes.length,1);
+});
+
 for(const theme of ['light','dark']) test(`marked written answer without follow-up leaves deliberate Continue ${theme}`,async t=>{
  const browser=await chromium.launch();t.after(()=>browser.close());
  for(const outcome of ['correct','partial','incorrect','unassessable']){
