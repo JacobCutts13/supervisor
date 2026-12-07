@@ -1,3 +1,4 @@
+import { visualizer } from "./visualizer-widget.js";
 import { freeTextWidget } from "./free-text-widget";
 import type { Attempt } from "./modules";
 import { actionButton, setButtonLoading } from "./ui";
@@ -16,6 +17,7 @@ export function mountModules(
   connect: () => Promise<void>,
 ) {
   const messaging = moduleMessaging(app);
+  const visualSteps = new Map<string, number>();
   const notices = new Map<string, string>();
   let modules: PresentedModule[] = [];
   let notes: Note[] = [];
@@ -218,20 +220,21 @@ export function mountModules(
       card.tabIndex = -1;
       const heading = document.createElement("h2");
       const prompt = document.createElement("span");
-      prompt.textContent = module.type === "summary" ? "Summary" : module.content.prompt;
+      const reading = module.type === "summary" || module.type === "visualizer";
+      prompt.textContent = module.type === "summary" ? "Summary" : module.type === "visualizer" ? module.content.title : module.content.prompt;
       heading.append(prompt);
       heading.setAttribute("aria-label", prompt.textContent);
       let citationPassage: HTMLElement = prompt;
-      if (module.type === "summary" || !practice) {
+      if (reading || !practice) {
         const panel = document.createElement("article");
         const header = document.createElement("header");
         const mark = document.createElement("b");
         mark.textContent = "S";
         mark.setAttribute("aria-hidden", "true");
-        header.append(mark, module.type === "summary" ? heading : "Practice");
+        header.append(mark, reading ? heading : "Practice");
         panel.append(header, card);
         root.append(panel);
-        practice = module.type === "summary" ? undefined : panel;
+        practice = reading ? undefined : panel;
         if (practice) {
           const progress = document.createElement("small");
           const answered = questions.filter(
@@ -244,7 +247,7 @@ export function mountModules(
       } else {
         practice.append(card);
       }
-      if (module.type !== "summary") {
+      if (!reading) {
         card.append(heading);
         passage(prompt, module.id, "prompt");
       }
@@ -254,10 +257,13 @@ export function mountModules(
       }
       const status = document.createElement("p");
       status.setAttribute("role", "status");
-      if (module.type === "summary") {
+      if (reading) {
+        if (module.type === "visualizer") {
+          card.append(visualizer(module.content, visualSteps.get(module.id) ?? 0, step => visualSteps.set(module.id, step)));
+        }
         const paragraph = document.createElement("div");
         const text = document.createElement("div");
-        text.textContent = module.content.text;
+        text.textContent = module.type === "summary" ? module.content.text : module.content.description;
         paragraph.append(text);
         card.append(paragraph);
         citationPassage = text;
@@ -453,7 +459,7 @@ export function mountModules(
         }
       }
       if (
-        module.type === "summary" ||
+        reading ||
         ((module.type !== "freeText" || (module.attempts.at(-1)?.assessment && !module.attempts.at(-1)?.assessment?.followUp)) && module.attempts.length > 0 &&
           !pending.has(module.id) &&
           !failures.has(module.id))

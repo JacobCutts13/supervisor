@@ -177,7 +177,7 @@ export function registerSourceTools(
         title: "Search knowledge",
         annotations: { openWorldHint: false, title: "Search knowledge", readOnlyHint: true },
         description:
-          "Searches saved notes and messages, PDF titles, passages and active modules by keyword. Results include page links for matching passages and IDs for matching modules.",
+          "Searches saved notes and messages, PDF titles, passages and active modules by keyword. Results include page links for matching passages and IDs for matching modules. Search an owned visualizer ID to read its exact saved HTML.",
         inputSchema: { query: z.string().trim().min(1).max(300) },
       },
       async ({ query }) =>

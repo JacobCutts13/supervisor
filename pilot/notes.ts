@@ -46,6 +46,7 @@ export function validatePassage(anchor: Passage, library?: ModuleLibrary) {
     .flatMap((b) => b.modules)
     .find((m) => m.id === anchor.moduleId);
   let value: string | undefined;
+  if (module?.type === "visualizer" && anchor.field === "text") value = module.content.description;
   if (module?.type === "summary" && anchor.field === "text")
     value = module.content.text;
   if (module?.type === "freeText") {
