@@ -21,7 +21,7 @@ for (const width of [360,640]) for (const colorScheme of ['light','dark']) test(
  const hostReply = new Promise(resolve => { acknowledge = resolve; });
  const messages=[]; const calls=[];let release;const gate=new Promise(r=>release=r);
  // Inject only the transport boundary; assessment remains a host fixture, never a model claim.
- const html=(await buildWidget()).replace('<script>','<script>window.EventSource=class { constructor(){window.disconnect=()=>this.onerror();window.deliverAssessment=data=>this.onmessage({data:JSON.stringify(data)});} close(){} };');
+ const html=(await buildWidget()).replace('<script>','<script>window.EventSource=class { static CLOSED=2; readyState=0; constructor(){window.disconnect=()=>this.onerror();window.deliverAssessment=data=>this.onmessage({data:JSON.stringify(data)});} close(){} };');
  const frame=await mountActivity(page,html,{}, {content:[],structuredContent:{modules:[module,{id:'next',type:'summary',content:{text:'Next module'},attempts:[],knowledgeSourceRefs:[]}]},_meta:{attemptEvents:'https://example.com/events'}},async request=>{calls.push(request);await gate;const a=request.arguments;return {content:[],structuredContent:{modules:[{...module,attempts:[{id:a.attemptId,moduleId:a.moduleId,answer:a.answer,choiceIndices:[],attemptedAt:'2026-01-01',assisted:false}]}]}};},async message=>{messages.push(message);if(colorScheme==="dark") await hostReply;return {};});
  const input=frame.getByRole('textbox',{name:'Your answer',exact:true});
  const raw = '  **Four** equal sides  \n\n    and right angles.';
