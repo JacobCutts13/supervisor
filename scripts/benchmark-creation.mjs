@@ -57,6 +57,24 @@ const drafts = [
     },
   },
 ];
+const lumaSource = "In a Luma loop the inlet fills the tank, the float closes the inlet at the upper mark, and the drain lowers the float to reopen the inlet.";
+const lumaDrafts = [
+  {
+    type: "visualizer",
+    content: {
+      title: "Luma loop",
+      description: lumaSource,
+      html: '<svg viewBox="0 0 240 100"><rect x="10" y="10" width="70" height="80" stroke="currentColor" fill="none"/><line x1="10" y1="35" x2="80" y2="35" stroke="currentColor" stroke-dasharray="3 2"/><circle cx="45" cy="35" r="5"/><text x="85" y="39">Float closes inlet</text><text x="85" y="80">Drain lowers float</text></svg>',
+    },
+  },
+  {
+    type: "freeText",
+    content: {
+      prompt: "What happens to the inlet if the drain is blocked at the upper mark, and why?",
+      criteria: "The float stays high, so the inlet remains closed.",
+    },
+  },
+];
 try {
   async function loadServer(root, name) {
     const outdir = join(dir, name);
@@ -79,7 +97,7 @@ try {
     versions.push(await loadServer(process.env.BENCH_BASE_DIR, "baseline"));
   const html = await buildWidget();
   for (let sample = 0; sample <= samples; sample++) {
-    for (const workload of [
+    for (const workload of process.env.BENCH_LUMA === "1" ? ["luma"] : [
       "placement",
       "mixed",
       "kubernetes",
@@ -104,6 +122,9 @@ try {
           mcp: 0,
           requests: [],
         };
+        const isLuma = workload === "luma";
+        const sourceTitle = isLuma ? "Luma loop" : title;
+        const sourceText = isLuma ? lumaSource : content;
         let session = initial();
         const files = new Map();
         const access = createSourceAccess(
@@ -155,6 +176,7 @@ try {
         await server.connect(remote);
         await client.connect(local);
         const page = await browser.newPage();
+        if (isLuma) page.setDefaultTimeout(5000);
         let signal;
         const usable = new Promise((resolve) => {
           signal = resolve;
@@ -178,7 +200,8 @@ try {
           }
           requestAnimationFrame(observe);
         });
-        const mount = await prepareActivity(page, () => {
+        const mount = await prepareActivity(page, (request) => {
+          if (isLuma) return client.callTool(request);
           throw Error("Unexpected tool call");
         });
         const call = async (name, args, expectInvalid = false) => {
@@ -207,14 +230,14 @@ try {
         };
         try {
           const existing =
-            workload !== "kubernetes" &&
+            !isLuma && workload !== "kubernetes" &&
             (await access.createText(title, content));
           const start = performance.now();
           const source =
             existing ||
-            (await call("create_knowledge_source", { title, content }))
+            (await call("create_knowledge_source", { title: sourceTitle, content: sourceText }))
               .structuredContent;
-          let cards = drafts;
+          let cards = isLuma ? structuredClone(lumaDrafts) : drafts;
           if (workload === "placement") cards = [drafts[3]];
           if (workload === "diagram-retry") {
             await call("read_knowledge_source", {
@@ -237,7 +260,7 @@ try {
             knowledgeSourceRefs: [
               {
                 knowledgeSourceId: source.knowledgeSourceId,
-                snippet: content,
+                snippet: sourceText,
               },
             ],
           }));
@@ -250,6 +273,11 @@ try {
             await call("create_modules", { modules: invalid }, true);
             assert.equal(session.modules?.batches.length ?? 0, 0);
           }
+          if (isLuma && name === "baseline") {
+            await call("create_modules", { modules }, true);
+            assert.equal(session.modules?.batches.length ?? 0, 0);
+            modules[0].content.html = modules[0].content.html.replace(' stroke-dasharray="3 2"', "");
+          }
           const groups =
             workload === "mixed-split"
               ? [modules.slice(0, 1), modules.slice(1)]
@@ -260,12 +288,12 @@ try {
             for (const module of reply.structuredContent.modules) {
               assert.equal(
                 reply._meta.evidencePreviews[module.id][0].excerpt,
-                content,
+                sourceText,
               );
             }
             if (i === 0) {
               const widget = performance.now();
-              await mount(html, args, reply);
+              const frame = await mount(html, args, reply);
               let timer;
               try {
                 await Promise.race([
@@ -282,6 +310,15 @@ try {
               }
               row.widget = performance.now() - widget;
               row.first = performance.now() - start;
+              if (isLuma) {
+                const graphic = frame.frameLocator('iframe[title="Luma loop"]');
+                await graphic.locator('rect').waitFor();
+                assert.equal(await graphic.locator('line').getAttribute('stroke-dasharray'), name === 'current' ? '3 2' : null);
+                row.diagramObserved = performance.now() - start;
+                await frame.getByRole("button", { name: "Continue →" }).press("Enter");
+                await frame.getByLabel("Your answer", { exact: true }).waitFor();
+                row.questionObserved = performance.now() - start;
+              }
             }
           }
           row.total = performance.now() - start;
