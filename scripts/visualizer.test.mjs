@@ -15,13 +15,15 @@ for (const width of [360, 640])
         colorScheme: theme,
         reducedMotion: width === 360 ? "reduce" : "no-preference",
       });
+      const rootPaint = theme === "dark" ? 'class="c-blue"' : width === 360 ? 'fill="#ff0000"' : 'fill="none"';
+      const expectedFill = theme === "dark" ? "rgb(55, 126, 192)" : width === 360 ? "rgb(255, 0, 0)" : "none";
       const module = {
         id: "visual",
         type: "visualizer",
         content: {
           title: "Circle radius",
           description: "The circle grows.",
-          html: steps.replaceAll('class="c-blue"', "").replaceAll("<svg ", `<svg fill="${width === 360 ? "#ff0000" : "none"}" `),
+          html: steps.replaceAll('class="c-blue"', "").replaceAll("<svg ", `<svg ${rootPaint} `),
         },
         knowledgeSourceRefs: [{ knowledgeSourceId: "sample" }],
         attempts: [],
@@ -68,7 +70,7 @@ for (const width of [360, 640])
       );
       const graphic = frame.frameLocator('iframe[title="Circle radius"]');
       await graphic.locator('circle[r="80"]').waitFor();
-      assert.equal(await graphic.locator("circle").evaluate((el) => getComputedStyle(el).fill), width === 360 ? "rgb(255, 0, 0)" : "none");
+      assert.equal(await graphic.locator("circle").evaluate((el) => getComputedStyle(el).fill), expectedFill);
       assert.equal(await frame.locator("iframe").getAttribute("sandbox"), "");
       assert.equal(
         await graphic
