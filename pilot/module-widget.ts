@@ -1,3 +1,5 @@
+import { freeTextWidget } from "./free-text-widget";
+import type { Attempt } from "./modules";
 import { actionButton, setButtonLoading } from "./ui";
 import { markdown } from "./markdown";
 import { citations, type SourcePreview } from "./citation-widget";
@@ -48,6 +50,7 @@ export function mountModules(
     writeSlots.delete(key);
     return response;
   }
+  const freeText = freeTextWidget(app, write, () => render(), (element, moduleId, field) => { passage(element, moduleId, field); const module = modules.find(m => m.id === moduleId); if (module) element.after(citations(app, module.knowledgeSourceRefs, evidencePreviews.get(moduleId), evidenceUrls.get(moduleId))); });
   const savedAnswers = new Set<string>();
   const optimisticAttempts = new Map<string, string>();
   const waitingForFeedback = new Set<string>();
@@ -81,7 +84,31 @@ export function mountModules(
   let receivedResult = false;
   const evidencePreviews = new Map<string, (SourcePreview | null)[]>();
   const evidenceUrls = new Map<string, (string | null)[]>();
+  let events: EventSource | undefined;
+  let eventsUrl: string | undefined;
+  let eventsDisconnected = false;
   function rememberLinks(meta?: Record<string, unknown>) {
+    if (typeof meta?.attemptEvents === "string" && meta.attemptEvents !== eventsUrl) {
+      events?.close(); eventsUrl = meta.attemptEvents; events = new EventSource(eventsUrl);
+      events.onerror = () => { eventsDisconnected = true; render(); };
+      events.onmessage = event => {
+        eventsDisconnected = false;
+        try {
+          const data = JSON.parse(event.data) as { attempts?: Attempt[] };
+          if (!Array.isArray(data.attempts)) return;
+          for (const module of modules) {
+            if (module.type !== "freeText") continue;
+            for (const incoming of data.attempts.filter(a => a.moduleId === module.id)) {
+              const known = module.attempts.find(a => a.id === incoming.id);
+              if (known && known.answer === incoming.answer && incoming.assessment && !known.assessment) known.assessment = incoming.assessment;
+              else if (!known && incoming.previousAttemptId === module.attempts.at(-1)?.id) module.attempts.push(incoming);
+            }
+          }
+          render();
+        } catch { /* Ignore malformed delivery; reconnect replays durable state. */ }
+      };
+      window.addEventListener("pagehide", () => events?.close(), { once: true });
+    }
     if (typeof meta?.noteWidgetKey === "string") widgetKey = meta.noteWidgetKey;
     if (meta?.grading && typeof meta.grading === "object") {
       for (const [id, value] of Object.entries(meta.grading)) {
@@ -163,6 +190,8 @@ export function mountModules(
     if (deferredRender !== undefined) clearTimeout(deferredRender);
     deferredRender = undefined;
     const active = document.activeElement;
+    const scroll = { x: window.scrollX, y: window.scrollY };
+    const selection = active instanceof HTMLTextAreaElement ? [active.selectionStart, active.selectionEnd] : undefined;
     const activeCard = active?.closest<HTMLElement>("[data-module-id]");
     const focusPath: number[] = [];
     let child = active;
@@ -215,7 +244,7 @@ export function mountModules(
       } else {
         practice.append(card);
       }
-      if (module.type === "multipleChoice") {
+      if (module.type !== "summary") {
         card.append(heading);
         passage(prompt, module.id, "prompt");
       }
@@ -233,6 +262,18 @@ export function mountModules(
         card.append(paragraph);
         citationPassage = text;
         passage(text, module.id, "text");
+      } else if (module.type === "freeText") {
+        card.append(freeText(module));
+        if (eventsDisconnected) {
+          const connection = document.createElement("p"); connection.setAttribute("role", "status"); connection.textContent = "Feedback connection interrupted. Reconnecting…"; card.append(connection);
+          const latest = module.attempts.at(-1);
+          if (latest?.answer !== undefined) button("Reconnect feedback", card, () => {
+            void app.callServerTool({ name: "answer_question", arguments: { moduleId: module.id, attemptId: latest.id, answer: latest.answer, previousAttemptId: latest.previousAttemptId } }).then(response => {
+              if (response.isError) throw Error();
+              rememberLinks(response._meta);
+            }).catch(() => { connection.textContent = "Could not reconnect. Retry when your connection is available."; });
+          });
+        }
       } else {
         const previous = module.attempts.at(-1);
         const graded = previous;
@@ -413,7 +454,7 @@ export function mountModules(
       }
       if (
         module.type === "summary" ||
-        (module.attempts.length > 0 &&
+        ((module.type !== "freeText" || (module.attempts.at(-1)?.assessment && !module.attempts.at(-1)?.assessment?.followUp)) && module.attempts.length > 0 &&
           !pending.has(module.id) &&
           !failures.has(module.id))
       ) {
@@ -437,11 +478,11 @@ export function mountModules(
               }
             }
             try {
-              if (!savedAnswers.has(module.id)) {
-                optimisticAttempts.set(module.id, attemptId);
+              if (!savedAnswers.has(module.id) || module.type === "freeText") {
+                if (module.type !== "freeText") optimisticAttempts.set(module.id, attemptId);
                 const response = await write({
                   name: "answer_question",
-                  arguments: { moduleId: module.id, attemptId, continue: true, widgetKey },
+                  arguments: { moduleId: module.id, attemptId, continue: true, widgetKey, ...(module.type === "freeText" && { previousAttemptId: module.attempts.at(-1)?.id }) },
                 });
                 const updated = response.structuredContent?.modules as PresentedModule[];
                 modules = modules.map(m => m.id === module.id ? updated[0] : m);
@@ -487,7 +528,7 @@ export function mountModules(
               } else render();
             }
           };
-          const advance = button(module.type === "summary" ? "Continue →" : "Retry saving progress", card, () => { void saveProgress(); });
+          const advance = button(module.type !== "multipleChoice" ? "Continue →" : "Retry saving progress", card, () => { void saveProgress(); });
           if (module.type === "multipleChoice") {
             advance.dataset.autoAdvance = "true";
             advance.hidden = !notices.has(module.id);
@@ -538,7 +579,11 @@ export function mountModules(
       }
       citationPassage.after(citations(app, module.knowledgeSourceRefs, evidencePreviews.get(module.id), evidenceUrls.get(module.id)));
     }
-    if (!focusModuleId && activeCard) {
+    if (!focusModuleId && active instanceof HTMLElement && active.isConnected) {
+      active.focus({ preventScroll: true });
+      if (active instanceof HTMLTextAreaElement && selection) active.setSelectionRange(selection[0], selection[1]);
+      window.scrollTo(scroll.x, scroll.y);
+    } else if (!focusModuleId && activeCard) {
       let target: Element | undefined | null = root.querySelector('[data-module-id="' + activeCard.dataset.moduleId + '"]');
       for (const index of focusPath) target = target?.children[index];
       if (target instanceof HTMLElement && target.tagName === active?.tagName && target.textContent === active.textContent) target.focus({ preventScroll: true });

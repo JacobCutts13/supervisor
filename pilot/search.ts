@@ -105,7 +105,7 @@ export async function searchKnowledge(
     text:
       m.type === "summary"
         ? m.content.text
-        : [
+        : m.type === "freeText" ? m.content.prompt : [
             m.content.prompt,
             ...m.content.choices,
             attempted.has(m.id) ? m.content.rationale : "",

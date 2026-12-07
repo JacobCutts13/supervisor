@@ -57,3 +57,9 @@ Summary Continue reveals immediately, with no tool round trip on the reveal path
 ## Multiple correct selections
 
 `correctIndices` and `choiceIndices` are canonical arrays. One correct choice submits on click, Enter or Space; several correct choices use checkbox rows and Submit. Empty selections cannot submit. Exact sets grade correct; subsets/supersets grade incorrect. Saved feedback retains selected, missed and wrong choices. Text selection never activates a row. `scripts/answer-latency.test.mjs` covers keyboard, text selection, multi-selection feedback and queued writes; `scripts/pilot-local.test.mjs` covers invalid arrays, exact grading, reordered replay and same-ID replay. See `docs/array-answer-rollout.md` before deploying over stored sessions.
+
+## Written answers (draft acceptance)
+
+`freeText` uses the shared multiline composer. Enter inserts a newline; modifier Enter submits. The answer is retained optimistically with a stable attempt ID; failed writes retry the same attempt. The host marks it with `mark_attempt`; a scoped SSE channel delivers durable marking to the original card. Follow-ups remain within the question and are recorded as assisted attempts. Continue is deliberate after marking without a follow-up.
+
+Run `node --test scripts/free-text.test.mjs scripts/free-text-ui.test.mjs scripts/attempt-events.test.mjs`. These prove persistence, transport and widget behavior with host fixtures, not actual Claude assessment. Follow the pending native acceptance and limitations in `docs/free-text-verification.md` before claiming production support. No `show_module` or module-read progression is involved.

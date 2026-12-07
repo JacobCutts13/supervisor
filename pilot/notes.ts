@@ -15,7 +15,7 @@ export const passage = z
       "choice3",
       "choice4",
       "choice5",
-    ]),
+    ]).or(z.string().regex(/^(answer|feedback|followUp):[0-9a-f-]{36}$/)),
     start: z.number().int().nonnegative(),
     end: z.number().int().positive(),
     quote: z.string().min(1).max(6000),
@@ -48,6 +48,14 @@ export function validatePassage(anchor: Passage, library?: ModuleLibrary) {
   let value: string | undefined;
   if (module?.type === "summary" && anchor.field === "text")
     value = module.content.text;
+  if (module?.type === "freeText") {
+    if (anchor.field === "prompt") value = module.content.prompt;
+    const [field, attemptId] = anchor.field.split(":");
+    const attempt = library?.attempts.find(a => a.moduleId === module.id && a.id === attemptId);
+    if (field === "answer") value = attempt?.answer;
+    if (field === "feedback") value = attempt?.assessment?.feedback;
+    if (field === "followUp") value = attempt?.assessment?.followUp;
+  }
   if (module?.type === "multipleChoice") {
     if (anchor.field === "prompt") value = module.content.prompt;
     if (anchor.field.startsWith("choice"))

@@ -28,7 +28,7 @@ main[data-modules] .ui-button:disabled { color: var(--muted); background: var(--
 @keyframes ui-spin { to { transform: rotate(360deg); } }
 .ui-composer { border-radius: 8px; background: var(--surface); box-shadow: var(--elevation-xs); }
 .ui-composer:has(textarea:focus-visible) { box-shadow: 0 0 0 2px var(--composer-focus); }
-.note-editor .ui-composer textarea { line-height: normal; padding: 8px; min-height: 60px; max-height: 30vh; field-sizing: content; resize: vertical; border: 0; outline: 0; border-radius: 8px; background: transparent; color: inherit; }
+.ui-composer textarea { display: block; box-sizing: border-box; width: 100%; font: inherit; line-height: normal; padding: 8px; min-height: 60px; max-height: 30vh; field-sizing: content; resize: vertical; border: 0; outline: 0; border-radius: 8px; background: transparent; color: inherit; }
 .ui-toolbar { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 6px 6px; }
 main[data-modules] .ui-toolbar .ui-button { margin: 0; }
 main[data-modules] kbd { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 18px; height: 18px; padding: 0 2px; border: 1px solid var(--line); border-radius: 4px; font: var(--key-weight, 550) 11px/16px var(--font-sans, Inter), sans-serif; color: var(--muted); background: var(--key-background, var(--surface)); border-color: var(--key-border, var(--line)); opacity: 1; user-select: none; }
@@ -79,7 +79,7 @@ html[data-theme=dark] main[data-modules] button.primary:disabled kbd { backgroun
 html[data-theme=dark] main[data-modules] button:not(.primary):disabled kbd { background: rgb(43, 41, 45); color: rgb(181, 178, 188); border-color: rgb(73, 71, 78); }
 main[data-modules] .ui-button[hidden] { display: none; }
 
-@supports (field-sizing: content) { .note-editor .ui-composer textarea { resize: none; } }
+@supports (field-sizing: content) { .ui-composer textarea { resize: none; } }
 
 .ui-button[aria-busy=true]::after { content: ""; position: absolute; left: calc(50% - 7px); top: calc(50% - 7px); width: 14px; height: 14px; box-sizing: border-box; border: 2px solid transparent; border-top-color: currentColor; border-radius: 50%; animation: ui-spin 650ms ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .ui-button[aria-busy=true]::after { animation: none; } }

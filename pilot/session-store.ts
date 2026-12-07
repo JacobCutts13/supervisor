@@ -1,0 +1,33 @@
+import { get, put } from "@vercel/blob";
+import { initial, type Session } from "./state.js";
+import type { Store } from "./server.js";
+export function sessionStore(userId: string): Store {
+ const path = "sessions/" + userId + ".json";
+ return {
+      async load() {
+        // Compressed JSON has a weak ETag, which Blob rejects for conditional writes.
+        const blob = await get(path, {
+          access: "private",
+          useCache: false,
+          headers: { "accept-encoding": "identity" },
+        });
+        if (!blob) return { session: initial() };
+        if (blob.statusCode !== 200) throw Error("Could not load session");
+        return {
+          session: JSON.parse(
+            await new Response(blob.stream).text(),
+          ) as Session,
+          etag: blob.blob.etag,
+        };
+      },
+      async save(s, etag) {
+        await put(path, JSON.stringify(s), {
+          access: "private",
+          addRandomSuffix: false,
+          allowOverwrite: Boolean(etag),
+          ...(etag ? { ifMatch: etag } : {}),
+          contentType: "application/json",
+        });
+      },
+    };
+}

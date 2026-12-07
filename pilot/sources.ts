@@ -1,3 +1,4 @@
+import { attemptLink } from "./attempt-links.js";
 import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -39,6 +40,7 @@ export function createSourceAccess(
   return {
     origin,
     userId,
+    attemptEvents: (moduleIds: string[]) => attemptLink(origin, key, userId, moduleIds),
     noteWidgetKey: createHmac("sha256", key).update("module-note-widget:" + userId).digest("hex"),
     async search(query: string, library?: ModuleLibrary) {
       return searchKnowledge(

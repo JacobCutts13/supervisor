@@ -59,3 +59,13 @@ Note offsets remain UTF-16 offsets in the immutable original field, not the rend
 Product feedback uses `sql/feedback.sql`. Apply it before deploying the feedback tool or updated account erasure. Reports retain original private text separately from reviewed publication proposals. See [FEEDBACK.md](FEEDBACK.md) for rollout and triage.
 
 Multiple-choice answer arrays are nonempty, unique, in range and canonicalized in ascending order. Grading requires exact set equality; partial selections do not earn correctness. `correctIndices` is withheld from model-visible content before an attempt; widgets receive grading metadata privately. Stored-session conversion and rollback are documented in [array answer rollout](docs/array-answer-rollout.md).
+
+### Written attempts
+
+`freeText` modules contain `prompt`, `criteria` and the same knowledge source references as other modules. `answer_question` accepts an exact `answer` string with stable `attemptId` and, for follow-ups, `previousAttemptId`. Stored attempts retain the original answer, predecessor, timestamp and server-derived `assisted` flag. The first attempt is independent; subsequent attempts are assisted.
+
+The model-only `mark_attempt` tool accepts `moduleId`, `attemptId` and an assessment with `outcome` (`correct`, `partial`, `incorrect`, `unassessable`), `feedback`, optional `followUp` and `explanation`. Identical marking retries are idempotent; conflicting markings and unmarked stale attempts are rejected. Marking is immutable. The server does not grade text. Completion requires the latest marked attempt, no pending follow-up, and the app's completion capability.
+
+Notes can anchor `prompt`, or immutable `answer:<attemptId>`, `feedback:<attemptId>` and `followUp:<attemptId>` fields. Validation resolves the attempt within the owned module before comparing the exact quoted span.
+
+App-only result metadata may contain a signed `attemptEvents` URL scoped to at most 12 module IDs for 30 minutes. The endpoint delivers only written attempts for that learner and scope, with a durable snapshot on reconnect. It does not return module content or advance progression.

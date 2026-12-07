@@ -46,6 +46,7 @@ export function createServer(
     contents: [
       {
         uri: modulesUri,
+        ...(access?.origin && { _meta: { ui: { csp: { connectDomains: [new URL(access.origin).origin] } } } }),
         mimeType: RESOURCE_MIME_TYPE,
         text: html.replace("<main ", '<main data-modules="true" '),
       },
@@ -72,7 +73,7 @@ export function createServer(
       title: "Save an answer",
       annotations: { openWorldHint: false, title: "Save an answer", idempotentHint: true, readOnlyHint: false, destructiveHint: true },
       description:
-        "Records completion of a summary or an answer for a multipleChoice module and returns the saved attempt.",
+        "Records summary completion or a multipleChoice/freeText answer and returns the saved attempt. Written answers require host marking before progression.",
       inputSchema: {
         ...legacyAnswer.partial().shape,
         ...moduleAnswer.partial().shape,
