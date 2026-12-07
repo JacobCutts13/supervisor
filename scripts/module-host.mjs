@@ -13,11 +13,17 @@ export async function prepareActivity(page, onCall, onMessage, hostContext, onOp
         window.mount = async ({ html, args, result, messages, hostContext }) => {
           const frame = document.querySelector("iframe");
           const bridge = new AppBridge(null, { name: "Supervisor test host", version: "1" }, { serverTools: {}, openLinks: {}, ...(messages && { message: { text: {} } }) }, { hostContext });
-          window.changeTheme = theme => bridge.setHostContext({ ...hostContext, theme });
+          window.changeHostContext = patch => {
+            hostContext = { ...hostContext, ...patch };
+            bridge.setHostContext(hostContext);
+          };
+          window.changeTheme = theme => window.changeHostContext({ theme });
+          if (window.requestDisplayMode) bridge.onrequestdisplaymode = ({ mode }) => window.requestDisplayMode(mode);
           if (messages) bridge.onmessage = params => window.receiveMessage(params);
           bridge.oncalltool = params => window.forward(params);
           bridge.onopenlink = ({ url }) => { window.openedSource = url; return window.openSource ? window.openSource(url) : {}; };
           bridge.oninitialized = async () => {
+            window.appCapabilities = bridge.getAppCapabilities();
             await bridge.sendToolInput({ arguments: args });
             await bridge.sendToolResult(result);
           };

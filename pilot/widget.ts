@@ -1,8 +1,9 @@
 import { App, applyDocumentTheme, applyHostFonts, applyHostStyleVariables } from "@modelcontextprotocol/ext-apps";
 import { mountUpload } from "./upload-widget";
 import { mountModules } from "./module-widget";
-const app = new App({ name: "Supervisor", version: "0.1.0" });
 const root = document.querySelector("main")!;
+const app = new App({ name: "Supervisor", version: "0.1.0" },
+  root.dataset.upload ? {} : { availableDisplayModes: ["inline", "fullscreen"] });
 function applyHostContext() {
   const context = app.getHostContext();
   if (context?.theme) applyDocumentTheme(context.theme);

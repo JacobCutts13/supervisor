@@ -45,7 +45,7 @@ main[data-modules] input {
   border-radius: 50%;
   background: var(--surface);
 }
-main[data-modules] .visualizer iframe { display: block; width: 100%; height: 12rem; border: 0; }
+main[data-modules] .visualizer iframe { display: block; width: 100%; height: clamp(12rem, 50vw, 24rem); border: 0; }
 main[data-modules] .visualizer label { display: grid; gap: 4px; margin: 8px 0 12px; }
 main[data-modules] .visualizer input[type="range"] {
   appearance: auto;
@@ -199,3 +199,28 @@ main[data-modules] .written-input .written-answer-passage {
   font: inherit; line-height: normal; white-space: pre-wrap; overflow-wrap: break-word;
 }
 .written-actions + [role="status"]:empty { display: none; }
+
+main[data-modules] .visualizer button[data-diagram] { display: block; margin: 0 0 8px auto; }
+main[data-modules] .visualizer button[data-diagram][hidden] { display: none; }
+main[data-modules]:has(.visualizer.expanded) {
+  max-width: none;
+  padding: 0;
+}
+main[data-modules]:has(.visualizer.expanded) :is(article, section):has(.visualizer.expanded) {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+main[data-modules]:has(.visualizer.expanded) > :not(:has(.visualizer.expanded)),
+main[data-modules] article:has(.visualizer.expanded) > :not(:has(.visualizer.expanded)),
+main[data-modules] section:has(.visualizer.expanded) > :not(.expanded) { display: none; }
+main[data-modules] .visualizer.expanded {
+  box-sizing: border-box;
+  height: 100dvh;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+main[data-modules] .visualizer.expanded button { align-self: flex-end; }
+main[data-modules] .visualizer.expanded iframe { flex: 1; min-height: 0; height: 0; }
