@@ -30,8 +30,10 @@ function fitLabels(step: string) {
     const scale = Math.max((right - left) / width, (bottom - top) / height);
     // A distant label must not shrink an otherwise usable diagram to a speck.
     if (scale <= 1 || scale > 1.25) return step;
-    const fittedWidth = width * scale;
-    const fittedHeight = height * scale;
+    // Glyph bounds can round differently at the final iframe scale.
+    const fittedScale = Math.min(1.25, scale + 0.02);
+    const fittedWidth = width * fittedScale;
+    const fittedHeight = height * fittedScale;
     const bounds = [
       (left + right - fittedWidth) / 2,
       (top + bottom - fittedHeight) / 2,
