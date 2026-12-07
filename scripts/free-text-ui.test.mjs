@@ -75,3 +75,38 @@ for(const theme of ['light','dark']) test(`marked written answer without follow-
   await page.close();
  }
 });
+
+for (const changed of [false, true]) test(`save a selected passage across a ${changed ? 'substantive' : 'replayed'} assessment snapshot`, async t => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  page.setDefaultTimeout(5000);
+  const attempt = {id:'a', moduleId:'written', answer:'Four sides', choiceIndices:[]};
+  const module = {id:'written', type:'freeText', content:{prompt:'Define a square', criteria:'Explain'}, knowledgeSourceRefs:[], attempts:[attempt]};
+  const html = (await buildWidget()).replace('<script>', '<script>window.EventSource=class { constructor(){window.deliver=data=>this.onmessage({data:JSON.stringify(data)});} close(){} };');
+  const writes = [];
+  const frame = await mountActivity(page, html, {}, {content:[], structuredContent:{modules:[module], notes:[]}, _meta:{noteWidgetKey:'synthetic', attemptEvents:'https://example.com/events'}}, async request => {
+    const args = request.arguments;
+    writes.push(args);
+    return {content:[], structuredContent:{note:{id:args.noteId, ...args.passage, messages:[{...args.message, author:'user'}], unread:false}}};
+  });
+  const snapshot = changed ? {...attempt, assessment:{outcome:'partial', feedback:'Consider the angles.', explanation:false}} : attempt;
+  const prompt = frame.getByText('Define a square', {exact:true});
+  await prompt.evaluate((el, incoming) => {
+    const range = document.createRange();
+    range.setStart(el.firstChild, 9);
+    range.setEnd(el.firstChild, 15);
+    getSelection().removeAllRanges();
+    getSelection().addRange(range);
+    window.deliver({attempts:[incoming]});
+  }, snapshot);
+  assert.equal(await prompt.evaluate(() => getSelection().toString()), 'square');
+  await prompt.evaluate(el => el.closest('.markdown').dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', bubbles:true})));
+  await frame.getByRole('textbox', {name:'Add a note'}).fill('Check the definition');
+  await frame.getByRole('button', {name:/Save/}).click();
+  await frame.locator('mark').filter({hasText:'square'}).waitFor();
+  assert.equal(writes.length, 1);
+  assert.deepEqual(writes[0].passage, {moduleId:'written', field:'prompt', start:9, end:15, quote:'square'});
+  assert.equal(writes[0].message.body, 'Check the definition');
+  if (changed) await frame.getByText('Consider the angles.', {exact:true}).waitFor();
+});
