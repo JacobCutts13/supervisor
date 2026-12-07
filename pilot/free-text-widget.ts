@@ -3,6 +3,14 @@ import type { PresentedModule, Attempt } from "./modules";
 import { actionButton, setButtonLoading } from "./ui";
 import { moduleMessaging } from "./module-messaging";
 type FreeText = Extract<PresentedModule, { type: "freeText" }>;
+export function mergeWrittenAttempts(current: Attempt[], saved: Attempt[]) {
+  const history = current.length > saved.length ? current : saved;
+  const other = history === current ? saved : current;
+  return history.map(attempt => {
+    const known = other.find(a => a.id === attempt.id && a.answer === attempt.answer);
+    return !attempt.assessment && known?.assessment ? { ...attempt, assessment: known.assessment } : attempt;
+  });
+}
 export function freeTextWidget(app: App, write: (request: Parameters<App["callServerTool"]>[0]) => Promise<Awaited<ReturnType<App["callServerTool"]>>>, changed: (moduleId: string, saving: boolean, failed: boolean) => void, annotate: (element: HTMLElement, moduleId: string, field: string) => void, notesSignature: () => string) {
   const views = new Map<string, { element: HTMLElement; update: (module: FreeText) => void }>();
   return (module: FreeText) => {
@@ -129,7 +137,8 @@ export function freeTextWidget(app: App, write: (request: Parameters<App["callSe
           const response = await write({ name: "answer_question", arguments: { moduleId: current.id, attemptId: attempt.id, answer, previousAttemptId: previous?.id } });
           const saved = (response.structuredContent?.modules as PresentedModule[] | undefined)?.find(m => m.id === current.id);
           if (saved?.type !== "freeText" || !saved.attempts.some(a => a.id === attempt.id)) throw Error("Unconfirmed answer");
-          current.attempts = saved.attempts.map(attempt => { const known = current.attempts.find(a => a.id === attempt.id); return known?.assessment && !attempt.assessment ? { ...attempt, assessment: known.assessment } : attempt; }); retry = undefined;
+          current.attempts = mergeWrittenAttempts(current.attempts, saved.attempts); retry = undefined;
+          changed(current.id, false, false);
           void ask(attempt);
         } catch { status.textContent = "Could not confirm the saved answer. Retry uses the same attempt."; retry = save; retryButton.hidden = false; }
         finally { inFlight = false; setButtonLoading(submit, false); update(current); changed(current.id, false, Boolean(retry)); }
