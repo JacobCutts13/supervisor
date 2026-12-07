@@ -129,16 +129,20 @@ for (const width of [360,800]) test('revealed questions have separate cards at '
     attempts:[{id:'a',choiceIndices:[0],correctIndices:[0],correct:true,rationale:'First feedback'}],knowledgeSourceRefs:[]};
   const written = {id:'w',type:'freeText',content:{prompt:'Explain your answer'},attempts:[],knowledgeSourceRefs:[]};
   const frame = await mountActivity(page,await buildWidget(),{}, {content:[], structuredContent:{
-    modules:[choice,{...choice,id:'q2'},written],continuedModuleIds:['q','q2']}},()=>{throw Error('unexpected write')});
+    modules:[modules[0],choice,{...choice,id:'q2',content:{...choice.content,prompt:'Second question'}},written],continuedModuleIds:['diagram','q','q2']}},()=>{throw Error('unexpected write')});
   const cards = frame.locator('main > article');
   await frame.getByText('Explain your answer').waitFor();
-  assert.equal(await cards.count(),3);
+  assert.equal(await cards.count(),4);
+  assert.ok(await cards.first().getByRole('heading',{name:'Earlier diagram',level:2}).isVisible());
+  const prompts = ['First question','Second question','Explain your answer'];
   for (let i=0;i<3;i++) {
-    const card = cards.nth(i);
-    assert.match(await card.locator('header').innerText(),/Practice.*2 of 3 answered/s);
+    const card = cards.nth(i+1);
+    assert.equal(await card.getByRole('heading').count(),1);
+    assert.ok(await card.getByRole('heading',{name:prompts[i],exact:true,level:2}).isVisible());
+    assert.equal((await card.locator('header').innerText()).replace(/\s+/g,' ').trim(),'S 2 of 3 answered');
     assert.equal(await card.getByText('First feedback',{exact:true}).count(),i<2?1:0);
     if (i) {
-      const previous = await cards.nth(i-1).boundingBox();
+      const previous = await cards.nth(i).boundingBox();
       assert.ok((await card.boundingBox()).y > previous.y + previous.height);
     }
   }

@@ -413,7 +413,8 @@ export function mountModules(
       const mark = document.createElement("b");
       mark.textContent = "S";
       mark.setAttribute("aria-hidden", "true");
-      header.append(mark, reading ? heading : "Practice");
+      header.append(mark);
+      if (reading) header.append(heading);
       panel.append(header, card);
       contents.append(panel);
       if (!reading) {
