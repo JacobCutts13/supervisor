@@ -1,0 +1,36 @@
+{
+  "width": 360,
+  "theme": "light",
+  "styles": [
+    {
+      "background": "rgb(240, 250, 243)",
+      "border": "rgb(121, 184, 140)"
+    },
+    {
+      "background": "rgb(249, 249, 252)",
+      "border": "rgb(231, 231, 239)"
+    },
+    {
+      "background": "rgb(255, 244, 244)",
+      "border": "rgb(214, 155, 155)"
+    },
+    {
+      "background": "rgb(249, 249, 252)",
+      "border": "rgb(231, 231, 239)"
+    }
+  ],
+  "paragraphs": [
+    {
+      "x": 29,
+      "y": 82,
+      "width": 302,
+      "height": 20
+    },
+    {
+      "x": 29,
+      "y": 114,
+      "width": 302,
+      "height": 20
+    }
+  ]
+}

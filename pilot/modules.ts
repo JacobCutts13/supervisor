@@ -230,7 +230,7 @@ export function registerModuleTools(
         destructiveHint: true,
       },
       description:
-        "Saves and displays 1–12 summary, multipleChoice or freeText modules in the supplied order. Each module includes at least one source reference.",
+        "Saves and displays 1–12 summary, multipleChoice or freeText modules in the supplied order. Each module includes at least one source reference. Put scenario context and the actual question in separate prompt paragraphs. Do not embed diagnostic counters or progress labels in the prompt; the widget shows progress.",
       inputSchema: { modules: z.array(draft).min(1).max(12) },
       _meta: meta,
     },

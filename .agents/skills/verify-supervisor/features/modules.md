@@ -63,3 +63,9 @@ Summary Continue reveals immediately, with no tool round trip on the reveal path
 `freeText` uses the shared multiline composer. Enter inserts a newline; modifier Enter submits. The answer is retained optimistically with a stable attempt ID; failed writes retry the same attempt. The host marks it with `mark_attempt`; a scoped SSE channel delivers durable marking to the original card. Follow-ups remain within the question and are recorded as assisted attempts. Continue is deliberate after marking without a follow-up.
 
 Run `node --test scripts/free-text.test.mjs scripts/free-text-ui.test.mjs scripts/attempt-events.test.mjs`. These prove persistence, transport and widget behavior with host fixtures, not actual Claude assessment. Follow the pending native acceptance and limitations in `docs/free-text-verification.md` before claiming production support. No `show_module` or module-read progression is involved.
+
+### Written practice hierarchy and progress
+
+Practice counts both question types once; follow-up attempts do not increase the denominator. Qualifiers distinguish saving, unconfirmed, awaiting marking and follow-up states. Mixed sets must not display a multiple-choice-only completion score. Authored prompt paragraphs remain distinct without editing raw offsets. Written responses, truthful assessment outcomes and follow-ups have separate labels; module provenance appears once beside the prompt.
+
+`free-text-ui.test.mjs` additionally covers all four assessment outcomes at 360/640 light/dark, saved notes on written answer/feedback/follow-up and prompt raw offsets, stable geometry after highlight saves, and same-attempt failure retry. `docs/practice-ui-audit.md` records live reference provenance and native-host limitations.

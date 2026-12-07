@@ -70,7 +70,8 @@ export function noteWidget(
     preview.className = "note-preview";
     preview.hidden = true;
     preview.setAttribute("role", "tooltip");
-    const panel = el.closest("section");
+    // Written attempts are retained across card renders; keep their overlays with them.
+    const panel = el.closest(".written-attempt") ?? el.closest("section");
     panel?.append(editor, preview);
     el.tabIndex = 0;
     let overlayRange: Range | undefined;

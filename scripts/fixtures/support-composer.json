@@ -1,5 +1,5 @@
 {
-  "source": "Actual support-app composer, reset, base and theme CSS at d09249a446d3094c2bc5da31118818efdc85aa21; isolated DOM fixture with loaded local Inter, not full React composer",
+  "source": "Actual support-app composer, reset, base and theme CSS at 1c86b145b4ce5b9ccbb0e5da567f1d55ccc0293e; isolated DOM fixture with loaded local Inter, not full React composer",
   "360-light": {
     "normal": {
       "textarea": {

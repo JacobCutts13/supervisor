@@ -55,6 +55,7 @@ export function markdown(root: HTMLElement, source: string, inline = false) {
         return;
     }
     const element = document.createElement(tag);
+    if (node.type === "paragraph" && inline) element.className = "markdown-paragraph";
     if (node.type === "link") {
       // No HTML parsing, images, event attributes, or executable URL schemes.
       try {
