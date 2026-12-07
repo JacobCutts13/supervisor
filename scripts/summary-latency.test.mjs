@@ -76,7 +76,8 @@ for (const reduced of [false,true]) test(`local grade reveals after ${reduced ? 
   const modules = [{id:'q',type:'multipleChoice',content:{prompt:'Timed question',choices:['A','B']},attempts:[],knowledgeSourceRefs:[]},{id:'next',type:'summary',content:{text:'Timed next'},attempts:[],knowledgeSourceRefs:[]}];
   const frame = await mountActivity(page,await buildWidget(),{}, {content:[],structuredContent:{modules},_meta:{noteWidgetKey:'a'.repeat(64),grading:{q:{correctIndices:[0],rationale:'Timed feedback'}}}}, ()=>new Promise(()=>{}));
   await frame.getByRole('button',{name:'A',exact:true}).waitFor();
-  await page.clock.install(); await page.clock.pauseAt(new Date());
+  // Use a fixed future virtual instant, independent of host/browser scheduling delay.
+  await page.clock.install({time: new Date(0)}); await page.clock.pauseAt(new Date(86400000));
   await frame.getByRole('button',{name:'A',exact:true}).evaluate(el=>el.click());
   assert.equal(await frame.getByText('Timed feedback',{exact:true}).count(),1);
   if (!reduced) {
