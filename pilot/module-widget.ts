@@ -41,7 +41,7 @@ export function mountModules(
     const response = await app.callServerTool(request);
     if (response.isError) throw Error("Could not confirm progress.");
     const moduleId = String(request.arguments?.moduleId);
-    const expected = optimisticAttempts.get(moduleId);
+    const expected = optimisticAttempts.get(moduleId) ?? (typeof request.arguments?.answer === "string" && typeof request.arguments?.attemptId === "string" ? request.arguments.attemptId : undefined);
     if (request.name === "answer_question" && expected) {
       const saved = (response.structuredContent?.modules as PresentedModule[] | undefined)?.find(m => m.id === moduleId);
       if (!saved?.attempts.some(attempt => attempt.id === expected)) throw Error("Could not confirm the saved answer.");
@@ -50,7 +50,11 @@ export function mountModules(
     writeSlots.delete(key);
     return response;
   }
-  const freeText = freeTextWidget(app, write, () => render(), (element, moduleId, field) => { passage(element, moduleId, field); const module = modules.find(m => m.id === moduleId); if (module) element.after(citations(app, module.knowledgeSourceRefs, evidencePreviews.get(moduleId), evidenceUrls.get(moduleId))); });
+  const freeText = freeTextWidget(app, write, (moduleId, saving, failed) => {
+    if (saving) pending.add(moduleId); else pending.delete(moduleId);
+    if (failed) failures.set(moduleId, "Could not confirm the saved answer."); else failures.delete(moduleId);
+    render();
+  }, (element, moduleId, field) => passage(element, moduleId, field), () => JSON.stringify(notes));
   const savedAnswers = new Set<string>();
   const optimisticAttempts = new Map<string, string>();
   const waitingForFeedback = new Set<string>();
@@ -92,6 +96,7 @@ export function mountModules(
       events?.close(); eventsUrl = meta.attemptEvents; events = new EventSource(eventsUrl);
       events.onerror = () => { eventsDisconnected = true; render(); };
       events.onmessage = event => {
+        let changed = eventsDisconnected;
         eventsDisconnected = false;
         try {
           const data = JSON.parse(event.data) as { attempts?: Attempt[] };
@@ -100,11 +105,17 @@ export function mountModules(
             if (module.type !== "freeText") continue;
             for (const incoming of data.attempts.filter(a => a.moduleId === module.id)) {
               const known = module.attempts.find(a => a.id === incoming.id);
-              if (known && known.answer === incoming.answer && incoming.assessment && !known.assessment) known.assessment = incoming.assessment;
-              else if (!known && incoming.previousAttemptId === module.attempts.at(-1)?.id) module.attempts.push(incoming);
+              if (known && known.answer === incoming.answer && incoming.assessment && !known.assessment) {
+                known.assessment = incoming.assessment;
+                changed = true;
+              }
+              else if (!known && incoming.previousAttemptId === module.attempts.at(-1)?.id) {
+                module.attempts.push(incoming);
+                changed = true;
+              }
             }
           }
-          render();
+          if (changed) render();
         } catch { /* Ignore malformed delivery; reconnect replays durable state. */ }
       };
       window.addEventListener("pagehide", () => events?.close(), { once: true });
@@ -179,8 +190,15 @@ export function mountModules(
     render(grading.has(moduleId) ? undefined : moduleId);
   }
   let deferredRender: ReturnType<typeof setTimeout> | undefined;
+  function passageInteractionActive() {
+    const selection = window.getSelection();
+    const anchor = selection?.anchorNode;
+    const element = anchor instanceof Element ? anchor : anchor?.parentElement;
+    return Boolean((!selection?.isCollapsed && element?.closest(".markdown") && root.contains(element))
+      || root.querySelector(".note-editor:not([hidden])"));
+  }
   function render(focusModuleId?: string) {
-    if (root.querySelector(".note-editor:not([hidden])")) {
+    if (passageInteractionActive()) {
       if (deferredRender === undefined) deferredRender = setTimeout(() => {
         deferredRender = undefined;
         if (root.isConnected) render();
@@ -207,7 +225,7 @@ export function mountModules(
         "No study modules have been saved yet. Ask for a Supervisor browser upload link, upload your PDF there, then return to chat. A chat attachment alone does not confirm an upload. Earlier chapter records remain saved but are not displayed as modules.";
     let practice: HTMLElement | undefined;
     const questions = modules.filter(
-      (module) => module.type === "multipleChoice",
+      (module) => module.type === "multipleChoice" || module.type === "freeText",
     );
     const currentIndex = modules.findIndex((m) => !continued.has(m.id));
     const visible =
@@ -239,12 +257,18 @@ export function mountModules(
           ).length;
           progress.textContent =
             answered + " of " + questions.length + " answered";
+          const awaiting = questions.filter(q => q.type === "freeText" && q.attempts.length && !q.attempts.at(-1)?.assessment && !pending.has(q.id) && !failures.has(q.id)).length;
+          const followUps = questions.filter(q => q.type === "freeText" && q.attempts.at(-1)?.assessment?.followUp).length;
+          const saving = questions.filter(q => pending.has(q.id)).length;
+          const failed = questions.filter(q => failures.has(q.id)).length;
+          progress.textContent += [saving && `${saving} saving`, failed && `${failed} not confirmed`, awaiting && `${awaiting} awaiting marking`, followUps && `${followUps} with follow-up`].filter(Boolean).map(text => " · " + text).join("");
           header.append(progress);
         }
       } else {
         practice.append(card);
       }
       if (module.type !== "summary") {
+        heading.className = "question-prompt";
         card.append(heading);
         passage(prompt, module.id, "prompt");
       }
@@ -382,7 +406,7 @@ export function mountModules(
               const revealNavigation = navigation;
               const reveal = () => {
                 if (!root.isConnected) return;
-                if (root.querySelector(".note-editor:not([hidden])")) { setTimeout(reveal, 100); return; }
+                if (passageInteractionActive()) { setTimeout(reveal, 100); return; }
                 if (next) {
                   continued.add(module.id); waitingForFeedback.delete(module.id); render();
                   const target = root.querySelector<HTMLElement>('[data-module-id="' + next.id + '"]');
@@ -558,10 +582,10 @@ export function mountModules(
         if (
           module.type === "multipleChoice" &&
           !pending.size && !failures.size && !continuing.size && !progressRetries.size &&
-          questions.every((question) => question.attempts.length)
+          questions.every((question) => question.type === "multipleChoice" && question.attempts.length)
         ) {
           const correct = questions.filter(
-            (question) => question.attempts.at(-1)?.correct,
+            (question) => question.type === "multipleChoice" && question.attempts.at(-1)?.correct,
           ).length;
           const score = document.createElement("strong");
           score.textContent =

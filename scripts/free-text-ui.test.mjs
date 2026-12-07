@@ -10,11 +10,103 @@ for (const width of [360,640]) for (const colorScheme of ['light','dark']) test(
  // Inject only the transport boundary; assessment remains a host fixture, never a model claim.
  const html=(await buildWidget()).replace('<script>','<script>window.EventSource=class { constructor(){window.deliverAssessment=data=>this.onmessage({data:JSON.stringify(data)});} close(){} };');
  const frame=await mountActivity(page,html,{}, {content:[],structuredContent:{modules:[module,{id:'next',type:'summary',content:{text:'Next module'},attempts:[],knowledgeSourceRefs:[]}]},_meta:{attemptEvents:'https://example.com/events'}},async request=>{calls.push(request);await gate;const a=request.arguments;return {content:[],structuredContent:{modules:[{...module,attempts:[{id:a.attemptId,moduleId:a.moduleId,answer:a.answer,choiceIndices:[],attemptedAt:'2026-01-01',assisted:false}]}]}};},async()=>({}));
- const input=frame.getByLabel('Your answer');await input.fill('Four equal sides');await input.press('Enter');await input.press('a');assert.equal(calls.length,0);
+ const input=frame.locator('textarea[id^=answer-]');
+ await frame.getByText('0 of 1 answered',{exact:true}).waitFor();await frame.getByText('Define a square',{exact:true}).evaluate(el=>{
+   const range=document.createRange();range.selectNodeContents(el);getSelection().removeAllRanges();getSelection().addRange(range);
+   window.deliverAssessment({attempts:[]});
+   if(getSelection().toString()!=='Define a square') throw Error('Assessment cleared prompt selection');
+   getSelection().removeAllRanges();
+ });await input.fill('Four equal sides');await input.press('Enter');await input.press('a');assert.equal(calls.length,0);
  await input.evaluate(el=>{el.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',ctrlKey:true,isComposing:true,bubbles:true}));el.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',ctrlKey:true,repeat:true,bubbles:true}));});assert.equal(calls.length,0);
- const submit=frame.getByRole('button',{name:'Submit answer',exact:true});const before=await submit.boundingBox();await input.press('Control+Enter');await frame.locator('button[aria-busy=true]').waitFor();assert.equal((await submit.boundingBox()).width,before.width);assert.equal(await frame.getByText('Next module',{exact:true}).count(),0);
- release();await frame.getByText(/Request sent to chat/).waitFor();assert.equal(calls.length,1);const args=calls[0].arguments;
+ const submit=frame.getByRole('button',{name:'Submit answer',exact:true});const before=await submit.boundingBox();await input.press('Control+Enter');await frame.locator('button[aria-busy=true]').waitFor();assert.equal((await submit.boundingBox()).width,before.width);assert.equal((await submit.boundingBox()).height,before.height);assert.equal(await submit.locator('.ui-button-content').evaluate(el=>getComputedStyle(el).opacity),'0');await frame.getByText('1 of 1 answered · 1 saving',{exact:true}).waitFor();assert.equal(await frame.getByText('Next module',{exact:true}).count(),0);
+ release();await frame.getByText(/Request sent to chat/).waitFor();await frame.getByText('1 of 1 answered · 1 awaiting marking',{exact:true}).waitFor();assert.equal(calls.length,1);const args=calls[0].arguments;
  const attempt={id:args.attemptId,moduleId:'question',answer:args.answer,choiceIndices:[],attemptedAt:'2026-01-01',assessment:{outcome:'partial',feedback:'Consider a rhombus.',followUp:'What about angles?',explanation:false}};
- await frame.locator('main').evaluate((_,attempt)=>window.deliverAssessment({attempts:[attempt]}),attempt);await frame.getByText('What about angles?',{exact:true}).waitFor();await input.fill('My draft');await input.focus();
+ await frame.locator('main').evaluate((_,attempt)=>window.deliverAssessment({attempts:[attempt]}),attempt);await frame.getByText('What about angles?',{exact:true}).waitFor();await frame.getByText('1 of 1 answered · 1 with follow-up',{exact:true}).waitFor();await input.fill('My draft');await input.focus();
  await frame.locator('main').evaluate((_,attempt)=>window.deliverAssessment({attempts:[attempt]}),attempt);assert.equal(await input.inputValue(),'My draft');assert.equal(await input.evaluate(el=>el===document.activeElement),true);assert.equal(await frame.getByText('Consider a rhombus.',{exact:true}).count(),1);assert.equal(await frame.getByText('Next module',{exact:true}).count(),0);
+});
+
+for (const width of [360,640]) for (const theme of ['light','dark']) test(`written assessment hierarchy, mixed progress and notes ${width} ${theme}`, async t=>{
+ const browser=await chromium.launch();t.after(()=>browser.close());const page=await browser.newPage({viewport:{width,height:900}});page.setDefaultTimeout(5000);
+ const prompt='A worker loses power.\n\nWalk through recovery.';
+ const module={id:'written',type:'freeText',content:{prompt,criteria:'Reason clearly'},knowledgeSourceRefs:[{anchor:{page:1}}],attempts:[]};
+ const choice={id:'choice',type:'multipleChoice',content:{prompt:'Choose one',choices:['One','Two']},knowledgeSourceRefs:[],attempts:[{id:'mc',choiceIndices:[0],correct:true}]};
+ const outcomes=['correct','partial','incorrect','unassessable'];
+ module.attempts=outcomes.map((outcome,i)=>({id:'a'+i,moduleId:module.id,answer:'Response '+i,choiceIndices:[],attemptedAt:'2026-01-01',assessment:{outcome,feedback:'Feedback '+i,followUp:i===3?'Explain your reasoning.':undefined,explanation:false}}));
+ const writes=[];
+ const frame=await mountActivity(page,await buildWidget(),{}, {content:[],structuredContent:{modules:[module,choice],notes:[]},_meta:{noteWidgetKey:'synthetic',evidencePreviews:{written:[{title:'Source',page:1,excerpt:'Recovery.'}]}}},async request=>{writes.push(request);const a=request.arguments;return {content:[],structuredContent:{note:{id:a.noteId,...a.passage,messages:[{...a.message,author:"user"}],unread:false}}};},undefined,{theme});
+ await frame.getByText('2 of 2 answered · 1 with follow-up',{exact:true}).waitFor();
+ assert.equal(await frame.getByText(/Set complete/).count(),0);
+ for(const label of ['Correct','Partially correct','Incorrect','Not yet assessable']) await frame.getByRole('region',{name:label,exact:true}).waitFor();
+ assert.equal(await frame.getByRole('button',{name:'Source 1',exact:true}).count(),1,'module provenance is not falsely repeated on learner answers');
+ const paragraphs=frame.locator('.question-prompt .markdown-paragraph');
+ assert.equal(await paragraphs.count(),2);const first=await paragraphs.nth(0).boundingBox(),second=await paragraphs.nth(1).boundingBox();assert.ok(second.y>=first.y+first.height+12);
+ assert.equal(await frame.locator('.question-prompt').evaluate(el=>getComputedStyle(el).fontSize),'14px');
+ const styles=await frame.locator('.assessment').evaluateAll(els=>els.map(el=>({background:getComputedStyle(el).backgroundColor,border:getComputedStyle(el).borderColor})));
+ assert.notDeepEqual(styles[0],styles[1]);assert.notDeepEqual(styles[0],styles[2]);assert.deepEqual(styles[1],styles[3]);
+ for(const [text,field] of [['Response 3','answer:a3'],['Feedback 3','feedback:a3'],['Explain your reasoning.','followUp:a3'],['Walk through recovery.','prompt']]) {
+  const geometry=await frame.locator('[data-module-id=written]').boundingBox();
+  const passage=frame.getByText(text,{exact:true});await passage.evaluate(el=>{const range=document.createRange();range.selectNodeContents(el);getSelection().removeAllRanges();getSelection().addRange(range);el.closest('.markdown').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));});
+  const box=frame.getByRole('textbox',{name:'Add a note'});await box.fill('Check this');await frame.getByRole('button',{name:/Save/}).click();await frame.locator('mark').filter({hasText:text}).waitFor();
+  assert.equal((await frame.locator('[data-module-id=written]').boundingBox()).height,geometry.height,'saving a note retains card geometry');
+  assert.equal(writes.at(-1).arguments.passage.field,field);assert.equal(writes.at(-1).arguments.passage.quote,text);
+  if(field==='prompt')assert.equal(writes.at(-1).arguments.passage.start,prompt.indexOf('Walk'));
+  assert.equal(await frame.locator('mark').filter({hasText:text}).evaluate(el=>el===document.activeElement),true);
+ }
+ assert.equal(await frame.locator('main').evaluate(el=>el.scrollWidth>document.documentElement.clientWidth),false);
+ if(process.env.SUPERVISOR_UI_EVIDENCE){const {mkdir,writeFile}=await import('node:fs/promises');const dir=process.env.SUPERVISOR_UI_EVIDENCE;await mkdir(dir,{recursive:true});const height=await frame.locator("main").evaluate(el=>el.scrollHeight);await page.locator("iframe").evaluate((el,height)=>el.style.height=(height+24)+"px",height);await frame.locator("main").evaluate(()=>window.scrollTo(0,0));await page.screenshot({path:`${dir}/written-${width}-${theme}.png`,fullPage:true});await writeFile(`${dir}/written-${width}-${theme}.json`,JSON.stringify({width,theme,styles,paragraphs:[first,second]},null,2));}
+});
+
+test('written save failure is unconfirmed and retry retains the original attempt',async t=>{
+ const browser=await chromium.launch();t.after(()=>browser.close());const page=await browser.newPage();
+ const module={id:'written',type:'freeText',content:{prompt:'Explain',criteria:'Reason'},knowledgeSourceRefs:[],attempts:[]};const calls=[];
+ const frame=await mountActivity(page,await buildWidget(),{}, {content:[],structuredContent:{modules:[module]}},async request=>{calls.push(request);if(calls.length===1)return {isError:true,content:[]};return {content:[],structuredContent:{modules:[{...module,attempts:[{id:request.arguments.attemptId,moduleId:module.id,answer:request.arguments.answer,choiceIndices:[]}]}]}};});
+ await frame.getByLabel('Your answer').fill('My answer');await frame.getByRole('button',{name:'Submit answer',exact:true}).click();await frame.getByText('1 of 1 answered · 1 not confirmed',{exact:true}).waitFor();await frame.getByRole('button',{name:'Retry saving answer',exact:true}).click();await frame.getByText('1 of 1 answered · 1 awaiting marking',{exact:true}).waitFor();assert.equal(calls.length,2);assert.deepEqual(calls[1].arguments,calls[0].arguments);assert.equal(await frame.getByText('My answer',{exact:true}).count(),1);
+});
+
+for(const theme of ['light','dark']) test(`marked written answer without follow-up leaves deliberate Continue ${theme}`,async t=>{
+ const browser=await chromium.launch();t.after(()=>browser.close());
+ for(const outcome of ['correct','partial','incorrect','unassessable']){
+  const page=await browser.newPage({viewport:{width:360,height:800}});
+  const module={id:'written',type:'freeText',content:{prompt:'Explain',criteria:'Reason'},knowledgeSourceRefs:[],attempts:[{id:'a',moduleId:'written',answer:'Response',choiceIndices:[],assessment:{outcome,feedback:'Assessment',explanation:true}}]};
+  let calls=0;const frame=await mountActivity(page,await buildWidget(),{}, {content:[],structuredContent:{modules:[module]}},async request=>{calls++;assert.equal(request.arguments.continue,true);return {content:[],structuredContent:{modules:[module],continuedModuleIds:[module.id]}};},undefined,{theme});
+  await frame.getByText('1 of 1 answered',{exact:true}).waitFor();await frame.getByRole('button',{name:/Continue/}).waitFor();
+  assert.equal(await frame.getByRole('textbox').count(),0);assert.equal(await frame.getByRole('button',{name:'Submit answer',exact:true}).count(),0);assert.equal(await frame.getByRole('region').count(),1);assert.equal(calls,0);
+  await frame.getByRole('button',{name:/Continue/}).click();await frame.getByText('These modules are saved. Say “continue” in chat; the host could not confirm the request.',{exact:true}).waitFor();assert.equal(calls,1);
+  await page.close();
+ }
+});
+
+for (const changed of [false, true]) test(`save a selected passage across a ${changed ? 'substantive' : 'replayed'} assessment snapshot`, async t => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  page.setDefaultTimeout(5000);
+  const attempt = {id:'a', moduleId:'written', answer:'Four sides', choiceIndices:[]};
+  const module = {id:'written', type:'freeText', content:{prompt:'Define a square', criteria:'Explain'}, knowledgeSourceRefs:[], attempts:[attempt]};
+  const html = (await buildWidget()).replace('<script>', '<script>window.EventSource=class { constructor(){window.deliver=data=>this.onmessage({data:JSON.stringify(data)});} close(){} };');
+  const writes = [];
+  const frame = await mountActivity(page, html, {}, {content:[], structuredContent:{modules:[module], notes:[]}, _meta:{noteWidgetKey:'synthetic', attemptEvents:'https://example.com/events'}}, async request => {
+    const args = request.arguments;
+    writes.push(args);
+    return {content:[], structuredContent:{note:{id:args.noteId, ...args.passage, messages:[{...args.message, author:'user'}], unread:false}}};
+  });
+  const snapshot = changed ? {...attempt, assessment:{outcome:'partial', feedback:'Consider the angles.', explanation:false}} : attempt;
+  const prompt = frame.getByText('Define a square', {exact:true});
+  await prompt.evaluate((el, incoming) => {
+    const range = document.createRange();
+    range.setStart(el.firstChild, 9);
+    range.setEnd(el.firstChild, 15);
+    getSelection().removeAllRanges();
+    getSelection().addRange(range);
+    window.deliver({attempts:[incoming]});
+  }, snapshot);
+  assert.equal(await prompt.evaluate(() => getSelection().toString()), 'square');
+  await prompt.evaluate(el => el.closest('.markdown').dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', bubbles:true})));
+  await frame.getByRole('textbox', {name:'Add a note'}).fill('Check the definition');
+  await frame.getByRole('button', {name:/Save/}).click();
+  await frame.locator('mark').filter({hasText:'square'}).waitFor();
+  assert.equal(writes.length, 1);
+  assert.deepEqual(writes[0].passage, {moduleId:'written', field:'prompt', start:9, end:15, quote:'square'});
+  assert.equal(writes[0].message.body, 'Check the definition');
+  if (changed) await frame.getByText('Consider the angles.', {exact:true}).waitFor();
 });
