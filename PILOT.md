@@ -102,11 +102,10 @@ Run `npm test` for the local SDK authorization-code and refresh test. For hosted
 
 In Claude, open Plugins → Add → Add custom connector and enter
 `https://supervisor-jacobcutts.vercel.app/api/mcp`. Continue and connect, leaving
-advanced OAuth credentials empty. At the Supervisor sign-in page, choose **Sign
-up** for a new account or sign in to your existing account. New accounts must
-verify their email using the emailed code before completing signup. Approve
-Claude’s access and return to Claude. Use the same Supervisor account when
-reconnecting to retain your sources and modules. Use the hosted forgotten-password
+advanced OAuth credentials empty. At the Supervisor sign-in page, choose **Continue with Google**, sign in with your password, or choose **Sign up**
+to create a password account. Password signup requires an emailed verification code. Approve
+Claude’s access and return to Claude. Use the same sign-in method and account when
+reconnecting to retain your sources and modules. For password accounts, use the hosted forgotten-password
 flow to recover access; do not ask an operator to create your account.
 
 Public signup, emailed OTP, consent, Claude tool calls and source persistence
@@ -174,8 +173,7 @@ accounts are not test fixtures.
 Provide a dedicated synthetic Supervisor user through the private channel the
 review team requests. Application credentials already held by Anthropic are
 separate from this user’s login. Never use a personal account or put credentials
-in this document, an issue, or a screenshot. No reviewer account has yet been
-provisioned as part of issue #42.
+in this document, an issue, or a screenshot. The December 4 test did not provision a reviewer account.
 
 Use this reproducible first-session prompt after connecting:
 
@@ -183,11 +181,14 @@ Use this reproducible first-session prompt after connecting:
 > has 366 days. The extra day is February 29.” Create a summary and a practice
 > question from it, citing the saved source.
 
-Confirm `create_knowledge_source` and `create_modules` succeed, open the question
-and submit an answer, then start a fresh chat and ask to resume. Search for
-“February” with `search_knowledge`. Sign out and reconnect to the same account:
-the source and attempt should remain. A second synthetic account must not find
-or open the first account’s source, modules, or notes. The directory editor’s
+Confirm `create_knowledge_source` and `create_modules` succeed. In the returned
+activity, continue from the summary to the question and submit an answer. In a
+fresh chat after reconnecting with the same login, search for “February” with
+`search_knowledge` and use `read_knowledge_source` to verify the saved text.
+To practice again, create a new question citing that source. Earlier activities
+cannot be resumed. With a second synthetic login, repeat the search and try to
+read the first learner’s source by ID. Verify that neither reveals their data.
+The directory editor’s
 captured tool list predates `create_knowledge_source`; refresh the reviewer copy
 after confirming the production deployment includes it.
 
@@ -228,10 +229,8 @@ message, public signup completed without Management API user creation or an
    refresh. Reopening the saved question through Claude was not completed: the
    host denied the UI-tool access attempt. No question attempt is claimed.
 
-The **Supervisor** connector is now authenticated as the test alias. Original
-personal user credentials and stored records were not changed or deleted. The
-separate **Supervisor acceptance** connector was briefly disconnected/reconnected
-and remains connected; it did not request a new OAuth identity. Existing connector
-configuration was retained. The complete conversation is retained in the testing
-Claude account under “Supervisor knowledge source test”; no secrets are included
-in this repository.
+At the end of the December 4 test, the **Supervisor** connector used the test
+alias. On December 7, the existing connector successfully reconnected through
+Google. The subsequent authenticated search failed because the production Blob
+store was suspended. Restore storage and repeat the tool check before recording
+a successful Google-backed search. See the [Google signup verification](docs/google-signup-verification.md).
