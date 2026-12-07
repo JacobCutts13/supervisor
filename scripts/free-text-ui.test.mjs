@@ -111,7 +111,8 @@ for (const delivered of [false, true]) test(`written marking recovers when the h
  await page.clock.install();
  const module = {id:'written',type:'freeText',content:{prompt:'Explain',criteria:'Give a reason'},attempts:[],knowledgeSourceRefs:[]};
  const writes = [];
- const frame = await mountActivity(page, await buildWidget(), {}, {content:[],structuredContent:{modules:[module]}}, async request => {
+ const html = (await buildWidget()).replace('<script>', '<script>window.EventSource=class { close(){} };');
+ const frame = await mountActivity(page, html, {}, {content:[],structuredContent:{modules:[module]}}, async request => {
   writes.push(request.arguments);
   const {attemptId,answer} = request.arguments;
   return {content:[],_meta:{attemptEvents:'https://learner.test/events'},structuredContent:{modules:[{...module,attempts:[{id:attemptId,moduleId:module.id,answer,choiceIndices:[]}]}]}};
