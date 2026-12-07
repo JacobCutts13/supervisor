@@ -168,3 +168,112 @@ test("static diagram fits grouped labels at a nonzero viewBox origin", async t =
   assert.equal(await graphic.locator("desc").textContent(), "Two readings");
   assert.equal(await frame.getByRole("slider").count(), 0);
 });
+
+const diagramModules = ["First circle", "Second circle"].map((title, i) => ({
+  id: "circle-" + i,
+  type: "visualizer",
+  content: { title, description: title + " grows.", html: steps },
+  knowledgeSourceRefs: [],
+  attempts: [],
+}));
+const fullscreenResult = {
+  content: [],
+  structuredContent: {
+    modules: diagramModules,
+    continuedModuleIds: [diagramModules[0].id],
+    notes: [{
+      id: "note", moduleId: diagramModules[1].id, field: "text",
+      start: 0, end: 6, quote: "Second", unread: false,
+      messages: [{ id: "reply", author: "user", body: "Compare the two radii." }],
+    }],
+  },
+  _meta: { noteWidgetKey: "a".repeat(64) },
+};
+
+async function assertFitsViewport(locator) {
+  const [width, height] = await locator.evaluate(el => [
+    document.documentElement.scrollWidth - window.innerWidth,
+    document.documentElement.scrollHeight - window.innerHeight,
+  ]);
+  assert.ok(width <= 1 && height <= 1, `document exceeds viewport by ${width} x ${height}`);
+}
+
+test("fullscreen follows the chosen diagram and restores step, note and keyboard focus", async t => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1080, height: 820 } });
+  page.setDefaultTimeout(5000);
+  const requests = [];
+  await page.exposeFunction("requestDisplayMode", mode => {
+    requests.push(mode);
+    return { mode };
+  });
+  const frame = await mountActivity(page, await buildWidget(), {}, fullscreenResult, () => {
+    throw Error("Display changes must not save progress.");
+  }, undefined, { displayMode: "inline", availableDisplayModes: ["inline", "fullscreen"] });
+  const expand = frame.getByRole("button", { name: "Expand diagram", exact: true });
+  await expand.nth(1).waitFor();
+  assert.ok(await page.evaluate(() => window.appCapabilities.availableDisplayModes.includes("fullscreen")));
+  const second = frame.locator('iframe[title="Second circle"]:visible');
+  const graphic = second.contentFrame();
+  const inlineSize = await second.boundingBox();
+  await assertFitsViewport(graphic.locator("svg"));
+  await frame.getByRole("slider").nth(1).press("ArrowRight");
+  await expand.nth(1).press("Enter");
+  const exit = frame.getByRole("button", { name: "Exit fullscreen", exact: true });
+  await exit.waitFor();
+  await graphic.locator('circle[r="100"]').waitFor();
+  assert.equal(await frame.locator('iframe[title="First circle"]:visible').count(), 0);
+  assert.equal(await frame.getByRole("slider").count(), 1);
+  assert.equal(await frame.getByRole("button", { name: "Continue →" }).count(), 0);
+  const expandedSize = await second.boundingBox();
+  assert.ok(expandedSize.width > 900 && expandedSize.height > inlineSize.height + 180);
+  await assertFitsViewport(frame.locator("body"));
+  await assertFitsViewport(graphic.locator("svg"));
+  await frame.getByRole("slider").press("ArrowLeft");
+  await page.evaluate(() => window.changeHostContext({ displayMode: "fullscreen", theme: "dark" }));
+  await frame.locator('html[data-theme="dark"]').waitFor({ state: "attached" });
+  assert.equal(await frame.getByRole("slider").evaluate(el => el === document.activeElement), true);
+  await page.evaluate(() => window.changeHostContext({ displayMode: "inline" }));
+  await expand.nth(1).waitFor();
+  assert.equal(await expand.nth(1).evaluate(el => el === document.activeElement), true);
+  assert.equal(await frame.getByRole("slider").nth(1).inputValue(), "1");
+  await expand.nth(0).press("Space");
+  await exit.waitFor();
+  await exit.press("Enter");
+  await expand.nth(0).waitFor();
+  assert.equal(await expand.nth(0).evaluate(el => el === document.activeElement), true);
+  await frame.getByText("Second", { exact: true }).hover();
+  await frame.getByRole("tooltip").waitFor();
+  assert.equal(await frame.getByRole("tooltip").textContent(), "Compare the two radii.");
+  assert.deepEqual(requests, ["fullscreen", "fullscreen", "inline"]);
+});
+
+test("unsupported, declined and failed fullscreen requests keep diagrams usable inline", async t => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  page.setDefaultTimeout(5000);
+  let requests = 0;
+  await page.exposeFunction("requestDisplayMode", mode => {
+    requests++;
+    if (requests === 1) return { mode: "inline" };
+    if (requests === 2) throw Error("Host refused fullscreen");
+    return { mode };
+  });
+  const frame = await mountActivity(page, await buildWidget(), {}, fullscreenResult, () => {
+    throw Error("Display changes must not save progress.");
+  }, undefined, { displayMode: "inline", availableDisplayModes: ["inline"] });
+  const expand = frame.getByRole("button", { name: "Expand diagram", exact: true });
+  await frame.getByRole("slider").first().press("ArrowRight");
+  assert.equal(await expand.count(), 0);
+  await page.evaluate(() => window.changeHostContext({ availableDisplayModes: ["inline", "fullscreen"] }));
+  for (let i = 0; i < 2; i++) {
+    await expand.first().click();
+    await frame.getByRole("slider").nth(1).waitFor();
+    assert.equal(await frame.getByRole("slider").first().inputValue(), "2");
+  }
+  await expand.first().click();
+  await frame.getByRole("button", { name: "Exit fullscreen" }).waitFor();
+  assert.equal(requests, 3);
+});

@@ -18,6 +18,52 @@ export function mountModules(
 ) {
   const messaging = moduleMessaging(app);
   const visualSteps = new Map<string, number>();
+  let selectedDiagram: string | undefined;
+  let fullscreen = false;
+  let requestingMode = false;
+  let modeRevision = 0;
+
+  function updateDiagramControls() {
+    const supported = app.getHostContext()?.availableDisplayModes?.includes("fullscreen");
+    for (const control of root.querySelectorAll<HTMLButtonElement>("button[data-diagram]")) {
+      const expanded = fullscreen && selectedDiagram === control.dataset.diagram;
+      control.parentElement!.classList.toggle("expanded", expanded);
+      control.hidden = !supported && !expanded;
+      control.textContent = expanded ? "Exit fullscreen" : "Expand diagram";
+      control.setAttribute("aria-expanded", String(expanded));
+    }
+  }
+
+  function applyDiagramMode(mode: string) {
+    const id = selectedDiagram;
+    fullscreen = !!id && mode === "fullscreen";
+    if (!fullscreen) selectedDiagram = undefined;
+    updateDiagramControls();
+    if (id) root.querySelector<HTMLButtonElement>('button[data-diagram="' + CSS.escape(id) + '"]')?.focus();
+  }
+
+  app.addEventListener("hostcontextchanged", context => {
+    if (context.displayMode && selectedDiagram && (context.displayMode === "fullscreen") !== fullscreen) {
+      modeRevision++;
+      applyDiagramMode(context.displayMode);
+    } else updateDiagramControls();
+  });
+
+  async function toggleDiagram(id: string) {
+    if (requestingMode) return;
+    requestingMode = true;
+    const revision = modeRevision;
+    selectedDiagram = id;
+    try {
+      const result = await app.requestDisplayMode({ mode: fullscreen ? "inline" : "fullscreen" });
+      if (revision === modeRevision) applyDiagramMode(result.mode);
+    } catch {
+      if (revision === modeRevision) applyDiagramMode(fullscreen ? "fullscreen" : "inline");
+    } finally {
+      requestingMode = false;
+    }
+  }
+
   const notices = new Map<string, string>();
   let modules: PresentedModule[] = [];
   let notes: Note[] = [];
@@ -283,7 +329,15 @@ export function mountModules(
       status.setAttribute("role", "status");
       if (reading) {
         if (module.type === "visualizer") {
-          card.append(visualizer(module.content, visualSteps.get(module.id) ?? 0, step => visualSteps.set(module.id, step)));
+          const diagram = visualizer(module.content, visualSteps.get(module.id) ?? 0, step => visualSteps.set(module.id, step));
+          if (diagram.childElementCount) {
+            const control = document.createElement("button");
+            control.type = "button";
+            control.dataset.diagram = module.id;
+            control.onclick = () => void toggleDiagram(module.id);
+            diagram.prepend(control);
+          }
+          card.append(diagram);
         }
         const paragraph = document.createElement("div");
         const text = document.createElement("div");
@@ -609,6 +663,7 @@ export function mountModules(
       }
       citationPassage.after(citations(app, module.knowledgeSourceRefs, evidencePreviews.get(module.id), evidenceUrls.get(module.id)));
     }
+    updateDiagramControls();
     if (!focusModuleId && active instanceof HTMLElement && active.isConnected) {
       active.focus({ preventScroll: true });
       if (active instanceof HTMLTextAreaElement && selection) active.setSelectionRange(selection[0], selection[1]);
@@ -623,7 +678,7 @@ export function mountModules(
     rememberLinks(r._meta);
     if (apply(r.structuredContent)) receivedResult = true;
   };
-  connect().catch(() => {
+  connect().then(updateDiagramControls).catch(() => {
     if (!receivedResult) root.textContent = "Could not connect to the study activity.";
   });
 }
