@@ -77,6 +77,11 @@ export function visualizerSteps(html: string): string[] {
         tag += ' class="c-blue"';
         continue;
       }
+      // A numeric dash and gap on a line, for reference marks in diagrams.
+      if (name === "line" && key === "stroke-dasharray" && /^\d{1,5} \d{1,5}$/.test(value)) {
+        tag += ' stroke-dasharray="' + value + '"';
+        continue;
+      }
       const valid = numbers.has(key)
         ? /^-?\d{1,5}(\.\d{1,4})?$/.test(value)
         : key === "viewBox" && name === "svg"

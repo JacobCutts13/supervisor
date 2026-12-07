@@ -45,3 +45,29 @@ BENCH_BASE_DIR="$baseline" node scripts/benchmark-creation.mjs > creation-runs.j
 ```
 
 BENCH_SAMPLES controls pairs per workload and BENCH_IO_MS controls injected storage delay. The JSONL uses process-monotonic milliseconds and per-call argument bytes.
+
+## Dashed reference lines in the Luma loop
+
+The matched native prompt was “Use Supervisor to teach me this synthetic system with a topic diagram and a question. In a Luma loop the inlet fills the tank, the float closes the inlet at the upper mark, and the drain lowers the float to reopen the inlet. Use only this supplied source.” All runs used Opus 5.5 Medium in fresh chats, with one learner message. The native connector used deployed PR55. The parser experiment ran locally.
+
+| Native revision / set | Seconds from submission to first observed embed, in submission order | Median | Failed create calls |
+|---|---|---:|---:|
+| Before PR55, earlier set | 83, 56, 61 | 61.0 | 2 |
+| PR55, earlier set | 28.75, 35.07, 43.71 | 35.07 | 1 |
+| PR55, fresh set A | 47.85, 29.25, 27.75 | 29.25 | 1 |
+| PR55, fresh set B (launch order) | 50.25, 32.17, 52.95 | 50.25 | 2 |
+
+Each failed call was followed by a successful retry. All six expanded errors across the earlier and fresh sets were MCP -32602 at `modules[0].content.html`. Five of their displayed requests contained an unsupported `stroke-dasharray="3 2"` on a line. The sixth showed a solid upper mark in the displayed portion. Claude truncated the requests, so other rejected markup is possible. The change accepts only two space-separated unsigned integers of up to five digits each on a line. It preserves the visual reference mark.
+
+For the six fresh runs the median was 40.01 seconds, with 2/6 at or below 30.5 seconds. The browser sampled host status and iframe dimensions at a requested 150 ms interval. The first observed nonzero embed heights came before expansion to card height by 0.15–0.50 seconds. The cross-origin widget's first usable control and native time through Continue to the written question have no timestamp. Each finished reply described a complete diagram and question in the same batch. Three chats launched close together in each set. Wall time from the first send attempt to the last first embed was 47.85 seconds for A and 75.02 seconds for B. B's middle chat remained an unsent draft on the first click and submitted 42.68 seconds later. Its 32.17 seconds above starts with the successful click. The other five submitted on their first click.
+
+The first three fresh chats displayed “Using … Create modules” by 13.65, 11.70 and 11.55 seconds. Another 34.20, 17.55 and 16.20 seconds elapsed before their embeds appeared. The first interval includes a retry. These UI events cover argument authoring, dispatch and host work together. Neither model-only authoring time nor native validator duration is observable. Raw host status transitions and iframe sizes are in `luma-native-pr55.jsonl`, with elapsed milliseconds from submission. Background scheduling can delay observation.
+
+The local replay starts with prepared arguments, creates the supplied source, creates a diagram and a written prediction question in one batch, then presses Continue and waits for the answer field. PR55 gets an immediate retry with the dash attribute removed. The candidate submits once. Six paired measured learners per revision plus a warm-up pair, all completed. PR55 rejected 6/6 initial measured submissions and accepted 6/6 retries. The candidate accepted 6/6 initial submissions. The 25 ms simulated storage delay and the prepared retry exclude native model regeneration. Local medians in milliseconds:
+
+| Revision | MCP creation | Reference validation | Session save | First enabled control | Diagram observed | Written answer visible after Continue / whole set |
+|---|---:|---:|---:|---:|---:|---:|
+| PR55 | 106.1 | 26.2 | 26.1 | 207.1 | 301.1 | 393.0 |
+| Dashed line | 105.2 | 26.2 | 26.1 | 201.5 | 297.8 | 389.0 |
+
+The latter two observations use sequential Playwright checks and include polling and interaction overhead. A preliminary control-only replay also accepted all six candidate calls. While adding the diagram observation, the initial probe waited indefinitely for a horizontal line to have a nonzero bounding box. Bounded probes on both revisions timed out on that assertion. The recorded run checks visible tank geometry and inspects the line attribute separately. The browser test also checks its computed dash pattern. Per-request results including warm-ups are in `luma-creation-runs.jsonl`. To reproduce, use the command above with baseline revision `14ca0c0` and set `BENCH_LUMA=1 BENCH_SAMPLES=6`. The patch still needs a matched native measurement on a connector serving this revision.
