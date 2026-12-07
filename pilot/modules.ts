@@ -49,7 +49,7 @@ const draft = z.discriminatedUnion("type", [
     content: z.object({
       title: text(160),
       description: text(6000),
-      html: z.string().max(32768).describe('A single SVG or self-contained <figure> with 1–24 <svg viewBox="0 0 200 100"> steps. Use g, title, text, circle, line and rect, numeric geometry, hex or currentColor paints. Multiple SVGs enable a step slider.').refine(value => {
+      html: z.string().max(32768).describe('A single SVG or self-contained <figure> with 1–24 <svg viewBox="0 0 200 100"> steps. Use only g, title, desc, text, circle, line and rect inside SVG. Use numeric geometry and hex or currentColor paints. Label with <text x="10" y="20">Pod</text>; omit text-anchor, style, transforms, paths, markers and defs. Multiple SVGs enable a step slider.').refine(value => {
         try { visualizerSteps(value); return true; } catch { return false; }
       }, "Supply one simple SVG or a figure of up to 24 SVG steps within 32 KiB; use numeric geometry and inline hex paints."),
     }),
@@ -138,6 +138,7 @@ export async function result(
   modules: Module[],
   session: Session,
   access?: SourceAccess,
+  readPages = access?.readPages,
 ) {
   const library = session.modules;
   const attempts = library?.attempts ?? [];
@@ -161,13 +162,13 @@ export async function result(
   const pages = new Map<string, ReturnType<SourceAccess["readPages"]>>();
   const evidencePreviews = Object.fromEntries(await Promise.all(modules.map(async m => [
     m.id, await Promise.all(m.knowledgeSourceRefs.map(async ref => {
-      if (!access) return null;
+      if (!readPages) return null;
       try {
         const page = ref.anchor?.page ?? 1;
         const key = ref.knowledgeSourceId + ":" + page;
         let reading = pages.get(key);
         if (!reading) {
-          reading = access.readPages(ref.knowledgeSourceId, page);
+          reading = readPages(ref.knowledgeSourceId, page);
           pages.set(key, reading);
         }
         const source = await reading;
@@ -265,8 +266,9 @@ export function registerModuleTools(
           path: `modules[${i}].knowledgeSourceRefs[${j}]`,
         })),
       );
+      let validatedPages: SourceAccess["readPages"];
       try {
-        await access.validateRefs(refs.map((item) => item.ref));
+        validatedPages = await access.validateRefs(refs.map((item) => item.ref));
       } catch (error) {
         if (
           error instanceof Error &&
@@ -288,7 +290,7 @@ export function registerModuleTools(
         modules: { ...library, batches: [...library.batches, batch] },
       };
       await store.save(next, etag);
-      return result(batch.modules, next, access);
+      return result(batch.modules, next, access, validatedPages);
     },
   );
 }

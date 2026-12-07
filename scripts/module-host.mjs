@@ -2,6 +2,11 @@ import { build } from "esbuild";
 
 // A host delivers the tool invocation/result to the sandbox and forwards app calls to the real endpoint.
 export async function mountActivity(page, html, toolArgs, result, onCall, onMessage, hostContext, onOpenLink) {
+  const mount = await prepareActivity(page, onCall, onMessage, hostContext, onOpenLink);
+  return mount(html, toolArgs, result);
+}
+
+export async function prepareActivity(page, onCall, onMessage, hostContext, onOpenLink) {
   const host = await build({
     stdin: {
       contents: `import { AppBridge, PostMessageTransport } from "@modelcontextprotocol/ext-apps/app-bridge";
@@ -32,6 +37,8 @@ export async function mountActivity(page, html, toolArgs, result, onCall, onMess
   await page.exposeFunction("forward", onCall);
   await page.goto("https://learner.test/");
   await page.addScriptTag({ content: host.outputFiles[0].text });
-  await page.evaluate(payload => window.mount(payload), { html, args: toolArgs, result, messages: Boolean(onMessage), hostContext });
-  return page.frameLocator("iframe");
+  return async (html, args, result) => {
+    await page.evaluate(payload => window.mount(payload), { html, args, result, messages: Boolean(onMessage), hostContext });
+    return page.frameLocator("iframe");
+  };
 }
