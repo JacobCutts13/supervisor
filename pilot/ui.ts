@@ -9,7 +9,7 @@ const paths: Record<string, string> = {
   '↶': 'M3 6h6a4 4 0 0 1 0 8M6 3 3 6l3 3',
   '✎': 'm3 10 7-7 3 3-7 7H3v-3Z',
 };
-export function actionButton(label: string, icon: string): HTMLButtonElement {
+export function actionButton(label: string, icon: string, shortcut?: string): HTMLButtonElement {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'ui-button';
@@ -33,6 +33,16 @@ export function actionButton(label: string, icon: string): HTMLButtonElement {
   content.className = "ui-button-content";
   content.append(glyph, caption);
   button.append(content);
+  if (shortcut) {
+    const keys = document.createElement("span");
+    keys.className = "ui-shortcut";
+    for (const label of shortcut.split(" ")) {
+      const key = document.createElement("kbd");
+      key.textContent = label;
+      keys.append(key);
+    }
+    button.append(keys);
+  }
   return button;
 }
 

@@ -180,7 +180,6 @@ main[data-modules] h2.question-prompt { font-size: 14px; line-height: 20px; font
 .question-prompt:has(.markdown-paragraph + .markdown-paragraph) .markdown-paragraph { font-weight: 400; }
 .question-prompt:has(.markdown-paragraph + .markdown-paragraph) .markdown-paragraph:last-child { font-weight: 475; }
 main[data-modules] header { flex-wrap: wrap; padding-block: 8px; min-height: 28px; }
-main[data-modules] .ui-composer + small { display: block; margin-top: 6px; color: var(--muted); font-size: 12px; line-height: 16px; }
 
 .written-attempt { margin-block: 16px; }
 .written-attempt + .written-attempt { padding-top: 16px; border-top: 1px solid var(--line); }
@@ -188,4 +187,6 @@ main[data-modules] .written-attempt h3 { margin: 0 0 6px; font: 550 12px/16px va
 main[data-modules] .written-attempt p { margin: 0 0 12px; }
 .assessment { border: 1px solid var(--line); border-radius: 8px; padding: 12px; margin-block: 12px; background: var(--fill); }
 main[data-modules] .assessment p:last-child { margin-bottom: 0; }
-main[data-modules] .ui-composer + small[hidden] { display: none; }
+.ui-composer.written-input { background: var(--fill); --composer-focus: var(--focus); }
+.ui-toolbar.written-actions { justify-content: flex-end; margin-top: 8px; padding: 0; }
+.written-actions[hidden] { display: none; }
