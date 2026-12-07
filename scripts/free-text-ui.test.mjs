@@ -13,7 +13,7 @@ for (const width of [360,640]) for (const colorScheme of ['light','dark']) test(
  const input=frame.locator('textarea[id^=answer-]');
  await frame.getByText('0 of 1 answered',{exact:true}).waitFor();await frame.getByText('Define a square',{exact:true}).evaluate(el=>{
    const range=document.createRange();range.selectNodeContents(el);getSelection().removeAllRanges();getSelection().addRange(range);
-   window.deliverAssessment({attempts:[]});
+   if (window.deliverAssessment) throw Error('Idle composer subscribed');
    if(getSelection().toString()!=='Define a square') throw Error('Assessment cleared prompt selection');
    getSelection().removeAllRanges();
  });await input.fill('Four equal sides');await input.press('Enter');await input.press('a');assert.equal(calls.length,0);
@@ -64,7 +64,7 @@ for (const width of [360,640]) for (const theme of ['light','dark']) test(`writt
 test('written save failure is unconfirmed and retry retains the original attempt',async t=>{
  const browser=await chromium.launch();t.after(()=>browser.close());const page=await browser.newPage();
  const module={id:'written',type:'freeText',content:{prompt:'Explain',criteria:'Reason'},knowledgeSourceRefs:[],attempts:[]};const calls=[];
- const frame=await mountActivity(page,await buildWidget(),{}, {content:[],structuredContent:{modules:[module]}},async request=>{calls.push(request);if(calls.length===1)return {isError:true,content:[]};return {content:[],structuredContent:{modules:[{...module,attempts:[{id:request.arguments.attemptId,moduleId:module.id,answer:request.arguments.answer,choiceIndices:[]}]}]}};});
+ const frame=await mountActivity(page,await buildWidget(),{}, {content:[],structuredContent:{modules:[module]}},async request=>{calls.push(request);if(calls.length===1)return {isError:true,content:[]};return {content:[],_meta:{attemptEvents:'https://learner.test/events'},structuredContent:{modules:[{...module,attempts:[{id:request.arguments.attemptId,moduleId:module.id,answer:request.arguments.answer,choiceIndices:[]}]}]}};});
  await frame.getByLabel('Your answer').fill('My answer');await frame.getByRole('button',{name:'Submit answer',exact:true}).click();await frame.getByText('1 of 1 answered · 1 not confirmed',{exact:true}).waitFor();await frame.getByRole('button',{name:'Retry saving answer',exact:true}).click();await frame.getByText('1 of 1 answered · 1 awaiting marking',{exact:true}).waitFor();assert.equal(calls.length,2);assert.deepEqual(calls[1].arguments,calls[0].arguments);assert.equal(await frame.getByText('My answer',{exact:true}).count(),1);
 });
 
@@ -114,4 +114,50 @@ for (const changed of [false, true]) test(`save a selected passage across a ${ch
   assert.deepEqual(writes[0].passage, {moduleId:'written', field:'prompt', start:9, end:15, quote:'square'});
   assert.equal(writes[0].message.body, 'Check the definition');
   if (changed) await frame.getByText('Consider the angles.', {exact:true}).waitFor();
+});
+
+for (const marked of [true, false]) test(`restored pending feedback recovers quietly with a ${marked ? 'durable mark' : 'fresh grant'} and closes`, async t => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  const attempt = {id:'saved', moduleId:'written', answer:'My answer', choiceIndices:[]};
+  const module = {id:'written', type:'freeText', content:{prompt:'Explain', criteria:'Reason'}, knowledgeSourceRefs:[], attempts:[attempt]};
+  const blank = {...module, id:'blank', attempts:[]};
+  const html = (await buildWidget()).replace('<script>', `<script>
+    window.streams = [];
+    window.EventSource = class {
+      static CLOSED = 2;
+      constructor(url) { this.url = url; window.streams.push(this); }
+      close() { this.closed = true; }
+    };`);
+  const calls = [];
+  const frame = await mountActivity(page, html, {}, {content:[], structuredContent:{modules:[module, blank], continuedModuleIds:['written']}, _meta:{attemptEvents:'initial'}}, async request => {
+    calls.push(request.arguments);
+    return {content:[], structuredContent:{modules:[{...module, attempts:[marked ? {...attempt, assessment:{outcome:'correct', feedback:'Exactly.'}} : attempt]}]}, _meta:{attemptEvents:'renewed'}};
+  });
+  const draft = frame.locator('#answer-blank');
+  await draft.fill('unfinished');
+  await draft.evaluate(el => {
+    el.setSelectionRange(2, 5);
+    if (window.streams.length !== 1) throw Error('Expected one pending subscription');
+    const source = window.streams[0];
+    source.readyState = 0;
+    source.onerror();
+    source.onmessage({data:JSON.stringify({attempts:[]})});
+  });
+  const chatter = frame.getByText(/reconnect|retry feedback|connection interrupted/i);
+  assert.equal(await chatter.count(), 0);
+  assert.equal(calls.length, 0);
+  await draft.evaluate(() => { const source = window.streams[0]; source.readyState = 2; source.onerror(); });
+  if (!marked) {
+    const child = page.frames().find(f => f.parentFrame());
+    await child.waitForFunction(() => window.streams.at(-1)?.url === 'renewed');
+    await draft.evaluate((_, attempt) => window.streams.at(-1).onmessage({data:JSON.stringify({
+      attempts:[{...attempt, assessment:{outcome:'correct', feedback:'Exactly.'}}]
+    })}), attempt);
+  }
+  await frame.getByText('Exactly.', {exact:true}).waitFor();
+  assert.deepEqual(calls, [{moduleId:'written', attemptId:'saved', answer:'My answer', previousAttemptId:undefined}]);
+  assert.equal(await chatter.count(), 0);
+  assert.deepEqual(await draft.evaluate(el => [window.streams.length, window.streams.every(stream => stream.closed), el.value, el === document.activeElement, el.selectionStart, el.selectionEnd]), [marked ? 1 : 2, true, 'unfinished', true, 2, 5]);
 });
