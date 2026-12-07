@@ -105,6 +105,7 @@ export async function searchKnowledge(
     text:
       m.type === "summary"
         ? m.content.text
+        : m.type === "visualizer" ? m.content.title + " " + m.content.description
         : m.type === "freeText" ? m.content.prompt : [
             m.content.prompt,
             ...m.content.choices,
@@ -170,6 +171,7 @@ export async function searchKnowledge(
   const modules = candidates
     .filter(
       (m) =>
+        (m.type === "visualizer" && m.id === query) ||
         matches.has(m.id) ||
         m.knowledgeSourceRefs.some((ref) => {
           for (const page of pages.values()) {
@@ -197,7 +199,8 @@ export async function searchKnowledge(
           return false;
         }),
     )
-    .map(({ id, type, knowledgeSourceRefs }) => ({
+    .map(({ id, type, knowledgeSourceRefs, content }) => ({
+      ...(type === "visualizer" && { content: id === query ? content : { title: content.title, description: content.description } }),
       id,
       type,
       knowledgeSourceRefs,

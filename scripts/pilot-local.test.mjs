@@ -1,3 +1,5 @@
+import { eraseStudyData, eraseSearchData } from "./delete-account.mjs";
+import { circle, steps } from "./fixtures/visualizer.mjs";
 import { BlobPreconditionFailedError } from "@vercel/blob";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -10,7 +12,7 @@ import { build } from "esbuild";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 
-async function learner(t, access, html = "") {
+async function learner(t, access, html = "", sessionStore) {
   const dir = await mkdtemp(join(process.cwd(), ".pilot-test-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
   await build({
@@ -26,7 +28,7 @@ async function learner(t, access, html = "") {
   const { result } = await import(pathToFileURL(join(dir, "modules.js")));
   let session = initial();
   let revision = 0;
-  const store = {
+  const store = sessionStore ?? {
     load: async () => ({ session, etag: revision ? String(revision) : undefined }),
     save: async (next, etag) => {
       if (etag !== (revision ? String(revision) : undefined)) throw new BlobPreconditionFailedError();
@@ -58,6 +60,7 @@ async function learner(t, access, html = "") {
     };
     // Direct storage inspection / host-event fixtures, never a callable browse tool.
     client.snapshot = async ({ moduleId } = {}) => {
+      const { session } = await store.load();
       const modules = moduleId ? session.modules?.batches.flatMap(b => b.modules).filter(m => m.id === moduleId) ?? [] : session.modules?.batches.at(-1)?.modules ?? [];
       return result(modules, session, access);
     };
@@ -161,7 +164,7 @@ test("search saved passages and modules across retries and learners", { skip: !p
   const page = await browser.newPage();
   await page.setContent('<p style="break-after:page">Storage rooms</p><p>' + fact + '</p>');
   const bytes = await page.pdf();
-  const userId = randomUUID(), id = randomUUID(), later = randomUUID();
+  const userId = randomUUID().replaceAll("-", "").repeat(2), id = randomUUID(), later = randomUUID();
   const files = new Map([[id, { file: { title: "Week Four" }, bytes }]]);
   const ids = [id, later];
   const storage = {
@@ -169,7 +172,12 @@ test("search saved passages and modules across retries and learners", { skip: !p
     getFile: async (who, key) => who === userId ? files.get(key) : null,
   };
   const access = who => createSourceAccess(who, "local", "https://example.test", storage);
-  const client = await learner(t, access(userId));
+  const sessionPath = `sessions/${userId}.json`;
+  const blobs = new Map();
+  const client = await learner(t, access(userId), "", {
+    load: async () => ({ session: JSON.parse(blobs.get(sessionPath) ?? "{}") }),
+    save: async session => { blobs.set(sessionPath, JSON.stringify(session)); },
+  });
   const unconfigured = await client.connect();
   assert.ok(!(await unconfigured.listTools()).includes("search_knowledge"));
   process.env.DATABASE_URL = process.env.SUPERVISOR_SEARCH_TEST_URL;
@@ -223,6 +231,22 @@ test("search saved passages and modules across retries and learners", { skip: !p
   assert.deepEqual(rebuilt.modules, results.modules);
   assert.deepEqual(rebuilt.sources.find(s => s.knowledgeSourceId === id).passages[0].anchor, ref.anchor);
   assert.deepEqual((await call.snapshot({moduleId: created[0].id})).modules[0].knowledgeSourceRefs, [ref]);
+  const visual = { type: "visualizer", content: { title: "Concentric", description: "Radius changes", html: steps }, knowledgeSourceRefs: [ref] };
+  const [stored] = (await call("create_modules", { modules: [visual] })).modules;
+  const noteId = randomUUID();
+  await call("save_note", { widgetKey: access(userId).noteWidgetKey, noteId,
+    passage: { moduleId: stored.id, field: "text", start: 0, end: 6, quote: "Radius" },
+    message: { id: randomUUID(), body: "Compare the steps." } });
+  t.after(async () => {
+    const cleanup = postgres(process.env.SUPERVISOR_SEARCH_TEST_URL);
+    try { await cleanup`delete from notes where user_id = ${userId}`; } finally { await cleanup.end(); }
+  });
+  const fresh = await client.connect();
+  assert.equal((await fresh("search_knowledge", { query: "compare" })).notes[0].id, noteId);
+  const [found] = (await fresh("search_knowledge", { query: "concentric" })).modules;
+  assert.deepEqual(found.content, { title: "Concentric", description: "Radius changes" });
+  assert.deepEqual((await fresh("search_knowledge", { query: found.id })).modules, [{ ...visual, id: stored.id }]);
+  assert.equal((await fresh("read_knowledge_source", { knowledgeSourceId: found.knowledgeSourceRefs[0].knowledgeSourceId })).pages[1].text.trim(), fact);
   const empty = {notes: [], sources: [], modules: [], unavailableSourceIds: []};
   assert.deepEqual(await search("astronomy"), empty);
   // Eleven identical PDFs exceed both display limits. Physical page five
@@ -263,6 +287,16 @@ test("search saved passages and modules across retries and learners", { skip: !p
   storage.listIds = listIds;
   const other = await (await learner(t, access(randomUUID()))).connect();
   assert.deepEqual(await other("search_knowledge", {query: "cannulas"}), empty);
+  assert.deepEqual(await other("search_knowledge", {query: stored.id}), empty);
+  await eraseStudyData(userId, {
+    blocked: async () => true,
+    list: async ({prefix}) => ({blobs: [...blobs.keys()].filter(path => path.startsWith(prefix)).map(pathname => ({pathname}))}),
+    del: async paths => paths.forEach(path => blobs.delete(path)),
+  }, id => eraseSearchData(db, id));
+  assert.equal(blobs.has(sessionPath), false);
+  ids.length = 0;
+  const afterErasure = await client.connect();
+  assert.deepEqual(await afterErasure("search_knowledge", {query: stored.id}), empty);
 });
 
 test("Continue reveals one module, survives lost replies and host result delivery, and requests a batch once", { timeout: 60000 }, async t => {
@@ -843,4 +877,28 @@ test("completion attempts reject skipped modules and permit ordered retries", as
   await call('answer_question',first);
   await call('answer_question',second);
   assert.deepEqual(saved().modules.attempts.map(a=>a.id),[first.attemptId,second.attemptId]);
+});
+
+test("visualizer stores exact source, replays Continue and validates the whole batch", async t => {
+  const widgetKey = "a".repeat(64);
+  const access = { validateRefs: async () => {}, noteWidgetKey: widgetKey };
+  const {connect} = await learner(t, access);
+  const call = await connect();
+  const draft = {type:"visualizer", knowledgeSourceRefs:[{knowledgeSourceId:randomUUID()}],
+    content:{title:"Radius",description:"The circle grows.",html:circle}};
+  const create = html => call("create_modules",{modules:[{...draft,content:{...draft.content,html}}]});
+  for (const invalid of ["<figure>", "<figure/>", "<form/>", "<svg><image/></svg>", '<svg style="color:red"/>', " ".repeat(32769), "<figure>" + circle.repeat(25) + "</figure>"])
+    await assert.rejects(create(invalid));
+  assert.deepEqual((await call.snapshot()).modules, []);
+  const [saved] = (await create(steps)).modules;
+  assert.deepEqual(saved.attempts, []);
+  const fresh = await connect();
+  assert.deepEqual((await fresh("create_modules",{modules:[{...draft,content:{...draft.content,html:steps}}]})).modules,[saved]);
+  assert.equal(saved.content.html,steps);
+  const args = {moduleId:saved.id,attemptId:randomUUID(),widgetKey,continue:true};
+  await assert.rejects(fresh("answer_question",{moduleId:saved.id,attemptId:args.attemptId}));
+  await fresh("answer_question",args);
+  assert.equal((await fresh("answer_question",args)).modules[0].attempts.length,1);
+  const other = await (await learner(t, access)).connect();
+  await assert.rejects(other("answer_question",args),/unavailable/i);
 });

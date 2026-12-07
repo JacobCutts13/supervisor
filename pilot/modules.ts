@@ -1,3 +1,4 @@
+import { visualizerSteps } from "./visualizer.js";
 import { BlobPreconditionFailedError } from "@vercel/blob";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -43,6 +44,17 @@ export const assessment = z.object({
   explanation: z.boolean(),
 }).strict();
 const draft = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("visualizer"),
+    content: z.object({
+      title: text(160),
+      description: text(6000),
+      html: z.string().max(32768).describe('A single SVG or self-contained <figure> with 1–24 <svg viewBox="0 0 200 100"> steps. Use g, title, text, circle, line and rect, numeric geometry, hex or currentColor paints. Multiple SVGs enable a step slider.').refine(value => {
+        try { visualizerSteps(value); return true; } catch { return false; }
+      }, "Supply one simple SVG or a figure of up to 24 SVG steps within 32 KiB; use numeric geometry and inline hex paints."),
+    }),
+    knowledgeSourceRefs: refs,
+  }),
   z.object({ type: z.literal("freeText"), content: z.object({ prompt: text(1500), criteria: text(6000) }), knowledgeSourceRefs: refs }),
   z.object({
     type: z.literal("summary"),
@@ -87,6 +99,7 @@ export const modulesUri = "ui://supervisor/modules.html";
 function present(module: Module, attempts: Attempt[]) {
   const knowledgeSourceRefs = module.knowledgeSourceRefs;
   if (module.type === "freeText") return { id: module.id, type: module.type, content: module.content, knowledgeSourceRefs, attempts: attempts.filter(a => a.moduleId === module.id) };
+  if (module.type === "visualizer") return { ...module, attempts: attempts.filter(a => a.moduleId === module.id) };
   if (module.type === "summary") {
     return {
       id: module.id,
@@ -230,7 +243,7 @@ export function registerModuleTools(
         destructiveHint: true,
       },
       description:
-        "Saves and displays 1–12 summary, multipleChoice or freeText modules in the supplied order. Each module includes at least one source reference. Put scenario context and the actual question in separate prompt paragraphs. Do not embed diagnostic counters or progress labels in the prompt; the widget shows progress.",
+        "Saves and displays 1–12 summary, visualizer, multipleChoice or freeText modules in the supplied order. Each module includes at least one source reference. Put scenario context and the actual question in separate prompt paragraphs. Do not embed diagnostic counters or progress labels in the prompt; the widget shows progress.",
       inputSchema: { modules: z.array(draft).min(1).max(12) },
       _meta: meta,
     },
@@ -326,8 +339,9 @@ export async function answerModule(
     const module = batch?.modules.find((m) => m.id === moduleId);
     if (!library || !batch || !module)
       throw Error("Module unavailable.");
-    if (module.type === "freeText" ? (selected !== undefined || (!advance && !answer)) : answer !== undefined || (module.type === "summary" ? selected !== undefined : !selected?.length))
+    if (module.type === "freeText" ? (selected !== undefined || (!advance && !answer)) : answer !== undefined || ((module.type === "summary" || module.type === "visualizer") ? selected !== undefined : !selected?.length))
       throw Error("Choose answers only for question modules.");
+    if (module.type === "visualizer" && !advance) throw Error("Use Continue to complete this visualizer.");
     const existing = library.attempts.find((a) => a.id === attemptId);
     if (existing) {
       if (

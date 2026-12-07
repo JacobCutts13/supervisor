@@ -45,6 +45,16 @@ main[data-modules] input {
   border-radius: 50%;
   background: var(--surface);
 }
+main[data-modules] .visualizer iframe { display: block; width: 100%; height: 12rem; border: 0; }
+main[data-modules] .visualizer label { display: grid; gap: 4px; margin: 8px 0 12px; }
+main[data-modules] .visualizer input[type="range"] {
+  appearance: auto;
+  width: 100%;
+  height: 28px;
+  border: 0;
+  background: transparent;
+  accent-color: var(--accent);
+}
 main[data-modules] input:checked {
   border: 5px solid light-dark(#1f1f28, #eeeef0);
 }
