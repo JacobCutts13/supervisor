@@ -11,7 +11,12 @@ for (const width of [360,640]) for (const colorScheme of ['light','dark']) test(
  const html=(await buildWidget()).replace('<script>','<script>window.EventSource=class { constructor(){window.deliverAssessment=data=>this.onmessage({data:JSON.stringify(data)});} close(){} };');
  const frame=await mountActivity(page,html,{}, {content:[],structuredContent:{modules:[module,{id:'next',type:'summary',content:{text:'Next module'},attempts:[],knowledgeSourceRefs:[]}]},_meta:{attemptEvents:'https://example.com/events'}},async request=>{calls.push(request);await gate;const a=request.arguments;return {content:[],structuredContent:{modules:[{...module,attempts:[{id:a.attemptId,moduleId:a.moduleId,answer:a.answer,choiceIndices:[],attemptedAt:'2026-01-01',assisted:false}]}]}};},async()=>({}));
  const input=frame.locator('textarea[id^=answer-]');
- await frame.getByText('0 of 1 answered',{exact:true}).waitFor();await input.fill('Four equal sides');await input.press('Enter');await input.press('a');assert.equal(calls.length,0);
+ await frame.getByText('0 of 1 answered',{exact:true}).waitFor();await frame.getByText('Define a square',{exact:true}).evaluate(el=>{
+   const range=document.createRange();range.selectNodeContents(el);getSelection().removeAllRanges();getSelection().addRange(range);
+   window.deliverAssessment({attempts:[]});
+   if(getSelection().toString()!=='Define a square') throw Error('Assessment cleared prompt selection');
+   getSelection().removeAllRanges();
+ });await input.fill('Four equal sides');await input.press('Enter');await input.press('a');assert.equal(calls.length,0);
  await input.evaluate(el=>{el.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',ctrlKey:true,isComposing:true,bubbles:true}));el.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',ctrlKey:true,repeat:true,bubbles:true}));});assert.equal(calls.length,0);
  const submit=frame.getByRole('button',{name:'Submit answer',exact:true});const before=await submit.boundingBox();await input.press('Control+Enter');await frame.locator('button[aria-busy=true]').waitFor();assert.equal((await submit.boundingBox()).width,before.width);assert.equal((await submit.boundingBox()).height,before.height);assert.equal(await submit.locator('.ui-button-content').evaluate(el=>getComputedStyle(el).opacity),'0');await frame.getByText('1 of 1 answered · 1 saving',{exact:true}).waitFor();assert.equal(await frame.getByText('Next module',{exact:true}).count(),0);
  release();await frame.getByText(/Request sent to chat/).waitFor();await frame.getByText('1 of 1 answered · 1 awaiting marking',{exact:true}).waitFor();assert.equal(calls.length,1);const args=calls[0].arguments;

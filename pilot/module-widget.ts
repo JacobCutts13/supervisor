@@ -96,6 +96,7 @@ export function mountModules(
       events?.close(); eventsUrl = meta.attemptEvents; events = new EventSource(eventsUrl);
       events.onerror = () => { eventsDisconnected = true; render(); };
       events.onmessage = event => {
+        let changed = eventsDisconnected;
         eventsDisconnected = false;
         try {
           const data = JSON.parse(event.data) as { attempts?: Attempt[] };
@@ -104,11 +105,17 @@ export function mountModules(
             if (module.type !== "freeText") continue;
             for (const incoming of data.attempts.filter(a => a.moduleId === module.id)) {
               const known = module.attempts.find(a => a.id === incoming.id);
-              if (known && known.answer === incoming.answer && incoming.assessment && !known.assessment) known.assessment = incoming.assessment;
-              else if (!known && incoming.previousAttemptId === module.attempts.at(-1)?.id) module.attempts.push(incoming);
+              if (known && known.answer === incoming.answer && incoming.assessment && !known.assessment) {
+                known.assessment = incoming.assessment;
+                changed = true;
+              }
+              else if (!known && incoming.previousAttemptId === module.attempts.at(-1)?.id) {
+                module.attempts.push(incoming);
+                changed = true;
+              }
             }
           }
-          render();
+          if (changed) render();
         } catch { /* Ignore malformed delivery; reconnect replays durable state. */ }
       };
       window.addEventListener("pagehide", () => events?.close(), { once: true });
@@ -184,7 +191,9 @@ export function mountModules(
   }
   let deferredRender: ReturnType<typeof setTimeout> | undefined;
   function render(focusModuleId?: string) {
-    if (root.querySelector(".note-editor:not([hidden])")) {
+    const passageSelection = window.getSelection();
+    const selectingPassage = !passageSelection?.isCollapsed && passageSelection?.anchorNode?.parentElement?.closest(".markdown") && root.contains(passageSelection.anchorNode);
+    if (selectingPassage || root.querySelector(".note-editor:not([hidden])")) {
       if (deferredRender === undefined) deferredRender = setTimeout(() => {
         deferredRender = undefined;
         if (root.isConnected) render();
@@ -392,7 +401,9 @@ export function mountModules(
               const revealNavigation = navigation;
               const reveal = () => {
                 if (!root.isConnected) return;
-                if (root.querySelector(".note-editor:not([hidden])")) { setTimeout(reveal, 100); return; }
+                const passageSelection = window.getSelection();
+    const selectingPassage = !passageSelection?.isCollapsed && passageSelection?.anchorNode?.parentElement?.closest(".markdown") && root.contains(passageSelection.anchorNode);
+    if (selectingPassage || root.querySelector(".note-editor:not([hidden])")) { setTimeout(reveal, 100); return; }
                 if (next) {
                   continued.add(module.id); waitingForFeedback.delete(module.id); render();
                   const target = root.querySelector<HTMLElement>('[data-module-id="' + next.id + '"]');
