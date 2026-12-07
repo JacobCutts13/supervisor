@@ -29,7 +29,8 @@ export function mountModules(
       const expanded = fullscreen && selectedDiagram === control.dataset.diagram;
       control.parentElement!.classList.toggle("expanded", expanded);
       control.hidden = !supported && !expanded;
-      control.textContent = expanded ? "Exit fullscreen" : "Expand diagram";
+      control.title = expanded ? "Exit fullscreen" : "Expand diagram";
+      control.setAttribute("aria-label", control.title);
       control.setAttribute("aria-expanded", String(expanded));
     }
   }
@@ -341,6 +342,16 @@ export function mountModules(
     return Boolean((!selection?.isCollapsed && element?.closest(".markdown") && root.contains(element))
       || root.querySelector(".note-editor:not([hidden])"));
   }
+  function revealModule(id: string, moveFocus: boolean) {
+    const card = root.querySelector<HTMLElement>('[data-module-id="' + CSS.escape(id) + '"]');
+    if (!card) return;
+    const target = card.closest("article")!;
+    card.classList.add("module-reveal");
+    if (moveFocus) {
+      card.focus({ preventScroll: true });
+      target.scrollIntoView({ behavior: "instant", block: "start" });
+    }
+  }
   function render(focusModuleId?: string) {
     syncStreams();
     if (passageInteractionActive()) {
@@ -352,7 +363,7 @@ export function mountModules(
     }
     if (deferredRender !== undefined) clearTimeout(deferredRender);
     deferredRender = undefined;
-    const active = document.activeElement;
+    const active = document.hasFocus() ? document.activeElement : null;
     const scroll = { x: window.scrollX, y: window.scrollY };
     const selection = active instanceof HTMLTextAreaElement ? [active.selectionStart, active.selectionEnd] : undefined;
     const activeCard = active?.closest<HTMLElement>("[data-module-id]");
@@ -364,14 +375,25 @@ export function mountModules(
       focusPath.unshift(Array.from(parent.children).indexOf(child));
       child = parent;
     }
-    root.replaceChildren();
+    // Diagram label measurement forces layout. Keep the current lesson mounted until the replacement is ready.
+    const contents = document.createDocumentFragment();
+    let focusTarget: HTMLElement | undefined;
     if (!modules.length)
-      root.textContent =
+      contents.textContent =
         "No study modules have been saved yet. Ask for a Supervisor browser upload link, upload your PDF there, then return to chat. A chat attachment alone does not confirm an upload. Earlier chapter records remain saved but are not displayed as modules.";
-    let practice: HTMLElement | undefined;
     const questions = modules.filter(
       (module) => module.type === "multipleChoice" || module.type === "freeText",
     );
+    const answered = questions.filter(
+      (question) => question.attempts.length > 0,
+    ).length;
+    let progressText =
+      answered + " of " + questions.length + " answered";
+    const awaiting = questions.filter(q => q.type === "freeText" && q.attempts.length && !q.attempts.at(-1)?.assessment && !pending.has(q.id) && !failures.has(q.id)).length;
+    const followUps = questions.filter(q => q.type === "freeText" && q.attempts.at(-1)?.assessment?.followUp).length;
+    const saving = questions.filter(q => pending.has(q.id)).length;
+    const failed = questions.filter(q => failures.has(q.id)).length;
+    progressText += [saving && `${saving} saving`, failed && `${failed} not confirmed`, awaiting && `${awaiting} awaiting marking`, followUps && `${followUps} with follow-up`].filter(Boolean).map(text => " · " + text).join("");
     const currentIndex = modules.findIndex((m) => !continued.has(m.id));
     const visible =
       currentIndex < 0 ? modules : modules.slice(0, currentIndex + 1);
@@ -386,41 +408,25 @@ export function mountModules(
       heading.append(prompt);
       heading.setAttribute("aria-label", prompt.textContent);
       let citationPassage: HTMLElement = prompt;
-      if (reading || !practice) {
-        const panel = document.createElement("article");
-        const header = document.createElement("header");
-        const mark = document.createElement("b");
-        mark.textContent = "S";
-        mark.setAttribute("aria-hidden", "true");
-        header.append(mark, reading ? heading : "Practice");
-        panel.append(header, card);
-        root.append(panel);
-        practice = reading ? undefined : panel;
-        if (practice) {
-          const progress = document.createElement("small");
-          const answered = questions.filter(
-            (question) => question.attempts.length > 0,
-          ).length;
-          progress.textContent =
-            answered + " of " + questions.length + " answered";
-          const awaiting = questions.filter(q => q.type === "freeText" && q.attempts.length && !q.attempts.at(-1)?.assessment && !pending.has(q.id) && !failures.has(q.id)).length;
-          const followUps = questions.filter(q => q.type === "freeText" && q.attempts.at(-1)?.assessment?.followUp).length;
-          const saving = questions.filter(q => pending.has(q.id)).length;
-          const failed = questions.filter(q => failures.has(q.id)).length;
-          progress.textContent += [saving && `${saving} saving`, failed && `${failed} not confirmed`, awaiting && `${awaiting} awaiting marking`, followUps && `${followUps} with follow-up`].filter(Boolean).map(text => " · " + text).join("");
-          header.append(progress);
-        }
-      } else {
-        practice.append(card);
-      }
+      const panel = document.createElement("article");
+      const header = document.createElement("header");
+      const mark = document.createElement("b");
+      mark.textContent = "S";
+      mark.setAttribute("aria-hidden", "true");
+      header.append(mark, reading ? heading : "Practice");
+      panel.append(header, card);
+      contents.append(panel);
       if (!reading) {
+        const progress = document.createElement("small");
+        progress.textContent = progressText;
+        header.append(progress);
         heading.className = "question-prompt";
         card.append(heading);
         passage(prompt, module.id, "prompt");
       }
       if (module.id === focusModuleId) {
         heading.tabIndex = -1;
-        heading.focus();
+        focusTarget = heading;
       }
       const status = document.createElement("p");
       status.setAttribute("role", "status");
@@ -431,6 +437,7 @@ export function mountModules(
             const control = document.createElement("button");
             control.type = "button";
             control.dataset.diagram = module.id;
+            control.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7"/></svg>';
             control.onclick = () => void toggleDiagram(module.id);
             diagram.prepend(control);
           }
@@ -529,7 +536,7 @@ export function mountModules(
           passage(rationale, module.id, "rationale");
           if (module.id === focusModuleId) {
             status.tabIndex = -1;
-            status.focus();
+            focusTarget = status;
           }
         } else {
           submitAnswer = async () => {
@@ -557,12 +564,7 @@ export function mountModules(
                 if (passageInteractionActive()) { setTimeout(reveal, 100); return; }
                 if (next) {
                   continued.add(module.id); waitingForFeedback.delete(module.id); render();
-                  const target = root.querySelector<HTMLElement>('[data-module-id="' + next.id + '"]');
-                  target?.classList.add("module-reveal");
-                  if (navigation === revealNavigation) {
-                    target?.focus({ preventScroll: true });
-                    target?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block: "start" });
-                  }
+                  revealModule(next.id, navigation === revealNavigation);
                 }
               };
               setTimeout(reveal, matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 150);
@@ -642,12 +644,7 @@ export function mountModules(
             if (next) continued.add(module.id);
             render();
             if (next && firstReveal) {
-              const target = root.querySelector<HTMLElement>('[data-module-id="' + next.id + '"]');
-              target?.classList.add("module-reveal");
-              if (advance.dataset.moveFocus !== "false" && !root.querySelector(".note-editor:not([hidden])")) {
-                target?.focus({ preventScroll: true });
-                target?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth", block: "start" });
-              }
+              revealModule(next.id, advance.dataset.moveFocus !== "false" && !passageInteractionActive());
             }
             try {
               if (!savedAnswers.has(module.id) || module.type === "freeText") {
@@ -751,7 +748,9 @@ export function mountModules(
       }
       citationPassage.after(citations(app, module.knowledgeSourceRefs, evidencePreviews.get(module.id), evidenceUrls.get(module.id)));
     }
+    root.replaceChildren(contents);
     updateDiagramControls();
+    focusTarget?.focus();
     if (!focusModuleId && active instanceof HTMLElement && active.isConnected) {
       active.focus({ preventScroll: true });
       if (active instanceof HTMLTextAreaElement && selection) active.setSelectionRange(selection[0], selection[1]);
