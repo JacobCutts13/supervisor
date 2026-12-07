@@ -21,7 +21,7 @@ for (const width of [360, 640])
         content: {
           title: "Circle radius",
           description: "The circle grows.",
-          html: steps,
+          html: steps.replaceAll('class="c-blue"', "").replaceAll("<svg ", `<svg fill="${width === 360 ? "#ff0000" : "none"}" `),
         },
         knowledgeSourceRefs: [{ knowledgeSourceId: "sample" }],
         attempts: [],
@@ -68,6 +68,7 @@ for (const width of [360, 640])
       );
       const graphic = frame.frameLocator('iframe[title="Circle radius"]');
       await graphic.locator('circle[r="80"]').waitFor();
+      assert.equal(await graphic.locator("circle").evaluate((el) => getComputedStyle(el).fill), width === 360 ? "rgb(255, 0, 0)" : "none");
       assert.equal(await frame.locator("iframe").getAttribute("sandbox"), "");
       assert.equal(
         await graphic
