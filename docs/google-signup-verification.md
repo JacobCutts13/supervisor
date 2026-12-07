@@ -32,7 +32,21 @@ Repository baseline: `ff77374dfc89b13954d727a86c8f403a3c8a5876` (latest fetched 
 
 A private, local pre-change snapshot and rollback payload were saved under `/tmp/supervisor-google-oauth/` with restricted permissions. The connection previously had `is_domain_connection: false` and options containing only `email`, `profile`, and `scope` (no dedicated credentials).
 
-To hide Google from third-party clients without affecting password signup, patch this connection with `{"is_domain_connection":false}`. To fully restore its prior options, apply the private `rollback.json` using `auth0 api patch connections/con_V1fGFl7yTpRvwnay --data @/tmp/supervisor-google-oauth/rollback.json`, then read back and verify the provider credentials are removed. Do not delete the connection or users. Retain the new Google project/client until rollback is verified and no users depend on it; deleting the project is unnecessary for rollback.
+To hide Google from third-party clients without affecting password signup, patch this connection with `{"is_domain_connection":false}`. To fully restore its prior options, save the following JSON as `rollback.json` and apply it using `auth0 api patch connections/con_V1fGFl7yTpRvwnay --data @rollback.json`, then read back and verify the provider credentials are removed. Do not delete the connection or users. Retain the new Google project/client until rollback is verified and no users depend on it; deleting the project is unnecessary for rollback.
+
+```json
+{
+  "is_domain_connection": false,
+  "options": {
+    "email": true,
+    "scope": [
+      "email",
+      "profile"
+    ],
+    "profile": true
+  }
+}
+```
 
 ## References
 
