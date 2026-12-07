@@ -49,13 +49,13 @@ const draft = z.discriminatedUnion("type", [
     content: z.object({
       title: text(160),
       description: text(6000),
-      html: z.string().max(32768).describe('A single SVG or self-contained <figure> with 1–24 <svg viewBox="0 0 200 100"> steps. Use only g, title, desc, text, circle, line and rect inside SVG. Use numeric geometry and hex or currentColor paints. Label with <text x="10" y="20">Pod</text>; omit text-anchor, style, transforms, paths, markers and defs. Multiple SVGs enable a step slider.').refine(value => {
+      html: z.string().max(32768).describe('A single SVG or self-contained <figure> with 1–24 <svg viewBox="0 0 200 100"> steps. Use only g, title, desc, text, circle, line and rect inside SVG. Use numeric geometry and hex or currentColor paints. For a short causal loop, use one SVG with short, source-specific labels, e.g. <svg viewBox="0 0 340 90"><text x="8" y="25">A → B → C</text><text x="8" y="60">C → D → back to A</text></svg>. Keep each row within the viewBox. Omit text-anchor, style, transforms, paths, markers and defs. Multiple SVGs enable a step slider.').refine(value => {
         try { visualizerSteps(value); return true; } catch { return false; }
       }, "Supply one simple SVG or a figure of up to 24 SVG steps within 32 KiB; use numeric geometry and inline hex paints."),
     }),
     knowledgeSourceRefs: refs,
   }),
-  z.object({ type: z.literal("freeText"), content: z.object({ prompt: text(1500), criteria: text(6000) }), knowledgeSourceRefs: refs }),
+  z.object({ type: z.literal("freeText"), content: z.object({ prompt: text(1500), criteria: text(6000).describe("For a simple prediction, one sentence naming the expected outcome and reason is enough.") }), knowledgeSourceRefs: refs }),
   z.object({
     type: z.literal("summary"),
     content: z.object({ text: text(6000) }),
