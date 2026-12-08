@@ -3,7 +3,7 @@ import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { extractPdf, normalizeQuote } from "./source-pdf.js";
+import { artworkPages, extractPdf, normalizeQuote } from "./source-pdf.js";
 import { sourceLink } from "./source-links.js";
 import { sourceStore, type SourceStore } from "./source-store.js";
 
@@ -35,8 +35,9 @@ export function createSourceAccess(
         "Source unavailable. Complete the upload or choose a source you own.",
       );
     return {
+      bytes: source.bytes,
       title: source.file.title,
-      ...(source.file.format === "text" ? { pages: [Buffer.from(source.bytes).toString("utf8")], outline: [] } : await extractPdf(source.bytes)),
+      ...(source.file.format === "text" ? { pages: [Buffer.from(source.bytes).toString("utf8")], outline: [], figures: [] } : await extractPdf(source.bytes)),
       format: source.file.format,
     };
   }
@@ -64,6 +65,16 @@ export function createSourceAccess(
       characters += text.length;
     }
     return {
+      figuresInRange: async (first: number, last: number) => {
+        const starts = [0];
+        for (const text of source.pages.slice(first - 1, last)) starts.push(starts.at(-1)! + text.length + 2);
+        const captioned = source.figures.filter(f => f.page >= first && f.page <= last);
+        const standalone = await artworkPages(source.bytes, first, last, new Set(captioned.map(f => f.page)));
+        return [...captioned, ...standalone.map(page => ({ page, offset: -1, label: `Page ${page}` }))]
+          .sort((a,b) => a.page - b.page || a.offset - b.offset).map(f => ({
+          ...f, offset: starts[f.page - first] + Math.max(0, f.offset), pageOffset: f.offset,
+        }));
+      },
       title: source.title,
       pageCount: source.pages.length,
       ...(!anchor && startPage === 1 && source.outline.length > 0 && { outline: source.outline }),
@@ -105,6 +116,9 @@ export function createSourceAccess(
     },
     async readPages(id: string, startPage?: number, anchor?: PdfAnchor) {
       return pagesFrom(await read(id), startPage ?? anchor?.page ?? 1, anchor);
+    },
+    figureUrl(id: string, page: number, offset: number) {
+      return sourceLink(origin, key, userId, id, "figure", undefined, { page, offset });
     },
     evidenceUrl(id: string, page?: number) {
       return sourceLink(origin, key, userId, id, "read") + (page ? "#page=" + page : "");
@@ -226,9 +240,15 @@ export function registerSourceTools(
     },
     async ({ knowledgeSourceId, startPage, anchor }) => {
       const source = await access.readPages(knowledgeSourceId, startPage, anchor);
-      return result(source.content !== undefined
-        ? { title: source.title, content: source.content, provenance: source.provenance }
-        : source);
+      if ("figuresInRange" in source) {
+        const { figuresInRange, ...pages } = source;
+        if (!anchor || (anchor.endPage ?? anchor.page) !== anchor.page) return result(pages);
+        const figures = await figuresInRange(anchor.page, anchor.page);
+        return { ...result(pages), _meta: { figures: figures.map(f => ({
+          page: f.page, pageOffset: f.pageOffset, url: access.figureUrl(knowledgeSourceId, f.page, f.pageOffset),
+        })) } };
+      }
+      return result({ title: source.title, content: source.content, provenance: source.provenance });
     },
   );
 }
