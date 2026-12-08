@@ -268,3 +268,9 @@ main[data-upload] section.dragging::after {
   font-weight: 550;
   pointer-events: none;
 }
+
+main[data-modules] .pdf-passage p { white-space: normal; }
+.pdf-passage pre { max-width: 100%; overflow-x: auto; white-space: pre; }
+.pdf-passage table { max-width: 100%; border-collapse: collapse; overflow-wrap: anywhere; }
+.pdf-passage td { padding: .25em .6em; border-bottom: 1px solid currentColor; }
+.pdf-passage li { list-style: none; }

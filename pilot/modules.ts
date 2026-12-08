@@ -167,6 +167,7 @@ export async function result(
   // Cache only within this authenticated response; never share sources across users.
   const citationsStarted = performance.now();
   const pages = new Map<string, ReturnType<SourceAccess["readPages"]>>();
+  const layouts: Record<string, import("./pdf-layout.js").PdfBlock[]> = {};
   const figures: Record<string, { offset: number; label: string; url: string }[]> = {};
   const evidencePreviews = Object.fromEntries(await Promise.all(modules.map(async m => [
     m.id, await Promise.all(m.knowledgeSourceRefs.map(async ref => {
@@ -183,6 +184,7 @@ export async function result(
         if (access && m.type === "text" && m.content.knowledgeSourceId === ref.knowledgeSourceId && "figuresInRange" in source) {
           const first = m.content.anchor?.page ?? 1;
           const last = m.content.anchor ? m.content.anchor.endPage ?? first : source.pageCount!;
+          layouts[m.id] = source.layoutInRange(first, last, m.content.rawText);
           figures[m.id] = (await source.figuresInRange(first, last)).filter(f => f.pageOffset === -1 || m.content.rawText.startsWith(f.label, f.offset)).map(f => ({
             offset: f.offset, page: f.page, pageOffset: f.pageOffset, label: f.label, url: access.figureUrl(ref.knowledgeSourceId, f.page, f.pageOffset),
           }));
@@ -203,7 +205,7 @@ export async function result(
   return {
     _meta: {
       ...(access?.attemptEvents && modules.some(m => m.type === "freeText") && { attemptEvents: access.attemptEvents(modules.filter(m => m.type === "freeText").map(m => m.id)) }),
-      figures,
+      layouts, figures,
       rawText: Object.fromEntries(modules.filter(m => m.type === "text").map(m => [m.id, m.content.rawText])),
       timings: { notesMs, citationsMs: performance.now() - citationsStarted },
       grading: Object.fromEntries(modules.filter(m => m.type === "multipleChoice").map(m => [m.id, m.type === "multipleChoice" ? { correctIndices: m.content.correctIndices, rationale: m.content.rationale } : undefined])),

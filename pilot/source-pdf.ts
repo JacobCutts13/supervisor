@@ -1,3 +1,4 @@
+import { pageLayout, type PdfBlock } from "./pdf-layout.js";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 
@@ -73,6 +74,7 @@ export async function extractPdf(bytes: Uint8Array) {
       throw Error("Choose a PDF of 800 pages or fewer.");
     let characters = 0;
     const pages: string[] = [];
+    const layouts: PdfBlock[][] = [];
     const figures: { page: number; offset: number; label: string }[] = [];
     for (let page = 1; page <= doc.numPages; page++) {
       const pdfPage = await doc.getPage(page);
@@ -87,6 +89,7 @@ export async function extractPdf(bytes: Uint8Array) {
       characters += text.length;
       if (characters > 2_000_000) throw Error("This PDF exceeds two million extracted characters.");
       for (const { offset, label } of captions(content.items.filter((item): item is PdfItem => "str" in item))) figures.push({ page, offset, label });
+      layouts.push(pageLayout(content, text));
       pages.push(text);
       pdfPage.cleanup();
     }
@@ -113,7 +116,7 @@ export async function extractPdf(bytes: Uint8Array) {
     const outlineRanges = headings.filter(h => h.depth === 0 || /^(?:chapter\s+)?\d+[.:\s]/i.test(h.title)).map(({title, page, depth}) => ({
       title, anchor: { type: "pdf" as const, page, endPage: (headings.find(h => h.page > page && h.depth <= depth)?.page ?? pages.length + 1) - 1 },
     }));
-    return { pages, figures, outline: outlineRanges };
+    return { pages, layouts, figures, outline: outlineRanges };
   } finally {
     await task.destroy();
   }

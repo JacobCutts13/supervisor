@@ -37,7 +37,7 @@ export function createSourceAccess(
     return {
       bytes: source.bytes,
       title: source.file.title,
-      ...(source.file.format === "text" ? { pages: [Buffer.from(source.bytes).toString("utf8")], outline: [], figures: [] } : await extractPdf(source.bytes)),
+      ...(source.file.format === "text" ? { pages: [Buffer.from(source.bytes).toString("utf8")], outline: [], figures: [], layouts: [] } : await extractPdf(source.bytes)),
       format: source.file.format,
     };
   }
@@ -65,12 +65,32 @@ export function createSourceAccess(
       characters += text.length;
     }
     return {
+      layoutInRange(first: number, last: number, raw: string) {
+        const pages = source.pages.slice(first - 1,last);
+        if (pages.join("\n\n") !== raw) return [];
+        const blocks = [];
+        let base = 0;
+        for (const [i,text] of pages.entries()) {
+          const layout = source.layouts[first - 1 + i];
+          if (text && !layout.length) {
+            blocks.push({ start: base, end: base + text.length, kind: "p" as const, indent: 0, cells: undefined });
+          }
+          for (const block of layout) {
+            const previous = blocks.at(-1);
+            if (previous?.kind === "p" && block.kind === "p" && block.start === 0 && /^[a-z]/.test(text) && !/[.!?:]$/.test(raw.slice(previous.end-1,previous.end))) previous.end = base + block.end;
+            else blocks.push({ ...block, start: base + block.start, end: base + block.end, spaces: block.spaces?.map(([at, extra]): [number,number] => [base + at,extra]), cells: block.cells?.map(cell => cell + base) });
+          }
+          base += text.length + 2;
+        }
+        return blocks;
+      },
       figuresInRange: async (first: number, last: number) => {
         const starts = [0];
         for (const text of source.pages.slice(first - 1, last)) starts.push(starts.at(-1)! + text.length + 2);
         const captioned = source.figures.filter(f => f.page >= first && f.page <= last);
         const standalone = await artworkPages(source.bytes, first, last, new Set(captioned.map(f => f.page)));
-        return [...captioned, ...standalone.map(page => ({ page, offset: -1, label: `Page ${page}` }))]
+        const ambiguous = source.layouts.slice(first - 1,last).flatMap((blocks,i) => !blocks.length && source.pages[first - 1 + i] ? [first + i] : []);
+        return [...captioned, ...Array.from(new Set([...standalone,...ambiguous])).map(page => ({ page, offset: -1, label: `Page ${page}` }))]
           .sort((a,b) => a.page - b.page || a.offset - b.offset).map(f => ({
           ...f, offset: starts[f.page - first] + Math.max(0, f.offset), pageOffset: f.offset,
         }));
@@ -242,7 +262,7 @@ export function registerSourceTools(
     async ({ knowledgeSourceId, startPage, anchor }) => {
       const source = await access.readPages(knowledgeSourceId, startPage, anchor);
       if ("figuresInRange" in source) {
-        const { figuresInRange, ...pages } = source;
+        const { figuresInRange, layoutInRange, ...pages } = source;
         if (!anchor || (anchor.endPage ?? anchor.page) !== anchor.page) return result(pages);
         const figures = await figuresInRange(anchor.page, anchor.page);
         return { ...result(pages), _meta: { figures: figures.map(f => ({
