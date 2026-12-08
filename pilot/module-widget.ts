@@ -655,7 +655,7 @@ export function mountModules(
                   name: "answer_question",
                   arguments: { moduleId: module.id, attemptId, continue: true, widgetKey, ...(module.type === "freeText" && { previousAttemptId: module.attempts.at(-1)?.id }) },
                 });
-                const updated = response.structuredContent?.modules as PresentedModule[];
+                const updated = (response.structuredContent?.modules as unknown[]).map(readSavedModule) as PresentedModule[];
                 modules = modules.map(m => m.id === module.id ? updated[0] : m);
                 optimisticAttempts.delete(module.id);
                 savedAnswers.add(module.id);
