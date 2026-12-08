@@ -101,10 +101,17 @@ export function noteWidget(
     function visibleQuote(anchor: Passage) {
       const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
       let text = "";
+      let previousEnd = anchor.start;
       while (walker.nextNode()) {
         const leaf = walker.currentNode as Text;
         const base = mapped.get(leaf);
-        if (base !== undefined) text += leaf.data.slice(Math.max(0, anchor.start - base), Math.max(0, Math.min(leaf.length, anchor.end - base)));
+        if (base === undefined) continue;
+        const start = Math.max(anchor.start, base);
+        const end = Math.min(anchor.end, base + leaf.length);
+        if (end <= start) continue;
+        if (text && /\s/u.test(value.slice(previousEnd, start))) text += " ";
+        text += leaf.data.slice(start - base, end - base);
+        previousEnd = end;
       }
       return text || anchor.quote;
     }
