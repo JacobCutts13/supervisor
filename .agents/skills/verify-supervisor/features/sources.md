@@ -53,3 +53,5 @@ Local browser coverage includes 360/640 widths, light/dark host themes, keyboard
 Read with `read_knowledge_source`: text returns `title`, `content`, and agent-supplied provenance. Use `knowledgeSourceRefs` with a matching `snippet` and no PDF anchor. Search returns snippets without PDF page anchors. Citation previews display agent-supplied text and open a safe text/plain original. Existing PDF uploads retain physical page anchors. Account erasure removes the same owner-scoped source prefix and search chunks.
 
 Local behavioral coverage: `node --test scripts/text-source.test.mjs`.
+
+The native-upload test also sends a generated 395-page PDF larger than 5 MiB through the browser chunk transport, retries it, resolves the chapter heading, reads physical pages 198–222 and checks the opened module and citation. Set SUPERVISOR_LOCAL_BOOK to a local 395-page original with those boundaries to exercise the same in-memory test privately.

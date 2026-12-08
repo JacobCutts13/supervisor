@@ -148,7 +148,7 @@ test('production upload uses shared controls and retains actionable validation',
   assert.equal(await choose.isEnabled(), true);
   assert.equal(await choose.evaluate(el => el.classList.contains('ui-button')), true);
   await frame.locator('input[type=file]').setInputFiles({ name: 'empty.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(0) });
-  await frame.getByText('Choose a non-empty PDF up to 3 MiB.').waitFor();
+  await frame.getByText('Choose a non-empty PDF up to 16 MiB.').waitFor();
   assert.equal(await choose.isEnabled(), true);
 });
 

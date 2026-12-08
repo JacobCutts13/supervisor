@@ -3,7 +3,7 @@ import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { extractPages, normalizeQuote } from "./source-pdf.js";
+import { extractPdf, normalizeQuote } from "./source-pdf.js";
 import { sourceLink } from "./source-links.js";
 import { sourceStore, type SourceStore } from "./source-store.js";
 
@@ -16,6 +16,9 @@ type Ref = {
   anchor?: { type: "pdf"; page: number };
   snippet?: string;
 };
+
+export const pdfAnchor = z.object({ type: z.literal("pdf"), page: z.number().int().positive(), endPage: z.number().int().positive().optional() }).strict();
+type PdfAnchor = z.infer<typeof pdfAnchor>;
 
 export function createSourceAccess(
   userId: string,
@@ -33,11 +36,13 @@ export function createSourceAccess(
       );
     return {
       title: source.file.title,
-      pages: source.file.format === "text" ? [Buffer.from(source.bytes).toString("utf8")] : await extractPages(source.bytes),
+      ...(source.file.format === "text" ? { pages: [Buffer.from(source.bytes).toString("utf8")], outline: [] } : await extractPdf(source.bytes)),
       format: source.file.format,
     };
   }
-  function pagesFrom(source: Awaited<ReturnType<typeof read>>, startPage: number) {
+  function pagesFrom(source: Awaited<ReturnType<typeof read>>, startPage: number, anchor?: PdfAnchor) {
+    const endPage = anchor ? anchor.endPage ?? anchor.page : source.pages.length;
+    if (anchor && (source.format === "text" || anchor.page > endPage || endPage > source.pages.length || startPage < anchor.page || startPage > endPage)) throw Error("Choose an inclusive range within the original PDF.");
     if (source.format === "text") {
       if (startPage !== 1) throw Error("Text sources have no PDF pages.");
       return { title: source.title, content: source.pages[0], provenance: "Agent-supplied text", pages: [] as { page: number; text: string }[] };
@@ -52,7 +57,7 @@ export function createSourceAccess(
     const pages: { page: number; text: string }[] = [];
     let characters = 0;
     let page = startPage;
-    for (; page <= source.pages.length && pages.length < 5; page++) {
+    for (; page <= endPage && pages.length < 5; page++) {
       const text = source.pages[page - 1];
       if (pages.length && characters + text.length > 32000) break;
       pages.push({ page, text });
@@ -61,8 +66,9 @@ export function createSourceAccess(
     return {
       title: source.title,
       pageCount: source.pages.length,
+      ...(!anchor && startPage === 1 && source.outline.length > 0 && { outline: source.outline }),
       pages,
-      ...(page <= source.pages.length ? { nextPage: page } : {}),
+      ...(page <= endPage ? { nextPage: page } : {}),
     };
   }
   return {
@@ -97,8 +103,8 @@ export function createSourceAccess(
         uploadUrl: sourceLink(origin, key, userId, knowledgeSourceId, "upload"),
       };
     },
-    async readPages(id: string, startPage = 1) {
-      return pagesFrom(await read(id), startPage);
+    async readPages(id: string, startPage?: number, anchor?: PdfAnchor) {
+      return pagesFrom(await read(id), startPage ?? anchor?.page ?? 1, anchor);
     },
     evidenceUrl(id: string, page?: number) {
       return sourceLink(origin, key, userId, id, "read") + (page ? "#page=" + page : "");
@@ -145,10 +151,10 @@ export function createSourceAccess(
         }
       }
       // Only valid inside this create_modules call, after every reference passed.
-      return async (id: string, page = 1) => {
+      return async (id: string, page?: number, anchor?: PdfAnchor) => {
         const source = sources.get(id);
         if (!source) throw Error("Source was not validated.");
-        return pagesFrom(source, page);
+        return pagesFrom(source, page ?? anchor?.page ?? 1, anchor);
       };
     },
   };
@@ -211,14 +217,15 @@ export function registerSourceTools(
       title: "Read a knowledge source",
       annotations: { openWorldHint: false, title: "Read a knowledge source", readOnlyHint: true },
       description:
-        "Returns title and exact content for agent-supplied text, or text and physical page numbers from a saved PDF, starting at the requested page (default 1). The result includes nextPage when more pages are available.",
+        "Returns title and exact content for agent-supplied text, or text and physical page numbers from a saved PDF, starting at the requested page (default 1). For a chapter, use the inclusive physical PDF anchor and keep it on continuation calls. Teach directly from the returned pages. The result includes nextPage when more pages are available.",
       inputSchema: {
         knowledgeSourceId: z.uuid(),
+        anchor: pdfAnchor.optional(),
         startPage: z.number().int().positive().optional(),
       },
     },
-    async ({ knowledgeSourceId, startPage }) => {
-      const source = await access.readPages(knowledgeSourceId, startPage);
+    async ({ knowledgeSourceId, startPage, anchor }) => {
+      const source = await access.readPages(knowledgeSourceId, startPage, anchor);
       return result(source.content !== undefined
         ? { title: source.title, content: source.content, provenance: source.provenance }
         : source);

@@ -12,7 +12,7 @@ export function readSavedModule(value: unknown): unknown {
 
 export function referenceSavedText(module: PresentedModule) {
   if (module.type === "text") {
-    return { ...module, content: module.content.knowledgeSourceId ? { knowledgeSourceId: module.content.knowledgeSourceId } : {} };
+    return { ...module, content: module.content.knowledgeSourceId ? { knowledgeSourceId: module.content.knowledgeSourceId, ...(module.content.anchor && { anchor: module.content.anchor }) } : {} };
   }
   return module;
 }
