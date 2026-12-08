@@ -4,13 +4,13 @@
 
 The remote connector is for learners with a Supervisor account on the configured authorization provider. Hosted OAuth setup is pending. Once available, add a custom connector in Claude using `https://supervisor-jacobcutts.vercel.app/api/mcp`, select Connect, and sign in to your learner account. Enable Supervisor in your conversation.
 
-Ask “Teach me from a PDF.” Follow the private upload link with a text-based PDF of up to 3 MiB and 100 pages. Then ask “Summarize the chapter and cite the pages.” Ask for a practice question, answer in the activity, and open its source reference. In a fresh conversation with the same account, ask “Show my saved modules and my last answer.”
+Ask “Teach me from a PDF.” Follow the private upload link with a text-based PDF of up to 16 MiB and 800 pages. Then ask “Summarize the chapter and cite the pages.” Ask for a practice question, answer in the activity, and open its source reference. In a fresh conversation with the same account, ask “Show my saved modules and my last answer.”
 
 To send an attachment directly from chat, install Supervisor from its published directory listing once available. Claude requires the listing, an approved upload host, and file transfers enabled for the test account. See [Claude’s file-transfer requirements](https://claude.com/docs/connectors/building/files.md).
 
 ## Current release
 
-The PDF and module workflow is described in [MVP.md](MVP.md). In a fresh chat ask Supervisor for a PDF upload. Use a text-based chapter up to 3 MiB and 100 pages. Upload and evidence links expire after 30 minutes and grant access to whoever holds the link. Return to the same chat after uploading. Claude reads the source and creates a summary, questions, or both. In a later chat ask to show your saved modules and recent answers. If an existing desktop installation only lists the old chapter tools, restart Claude Desktop to refresh discovery.
+The PDF and module workflow is described in [MVP.md](MVP.md). In a fresh chat ask Supervisor for a PDF upload. Use a text-based chapter up to 16 MiB and 800 pages. Upload and evidence links expire after 30 minutes and grant access to whoever holds the link. Return to the same chat after uploading. Claude reads the source and creates a summary, questions, or both. In a later chat ask to show your saved modules and recent answers. If an existing desktop installation only lists the old chapter tools, restart Claude Desktop to refresh discovery.
 
 Run `npm test` for credential-free MCP behavior checks. After building, run `npm run test:mvp` for the deployed PDF, module, and browser flow and `npm run test:pilot` for the tool removal checks and packaged relay. The deployed checks require Chrome and the matching signing key and use synthetic learners.
 

@@ -23,6 +23,8 @@ test("MCP OAuth discovery, PKCE exchange, refresh and learner ownership", async 
           return { blobs: prefix === globalThis.blockedPath ? [{pathname:prefix}] : [] };
         }
         export function get() { throw Error("Unexpected storage read"); }
+        export const issueSignedToken = () => { throw Error("Unexpected signing request"); };
+        export const presignUrl = issueSignedToken;
         export function put() { throw Error("Unexpected storage write"); }
       ` }));
     } }],

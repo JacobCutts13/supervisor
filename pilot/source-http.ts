@@ -1,3 +1,5 @@
+import { get, put } from "@vercel/blob";
+import { createHash } from "node:crypto";
 import { accountDeleted } from "./account.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { stageFile } from "./transfer.js";
@@ -6,11 +8,11 @@ import { maxPdfBytes } from "./source-pdf.js";
 import { sourceStore } from "./source-store.js";
 import { uploadPage } from "./source-upload.js";
 
-async function readBytes(req: IncomingMessage & { body?: unknown }) {
-  if (Number(req.headers["content-length"]) > maxPdfBytes)
-    throw Error("Choose a PDF under 3 MiB.");
+async function readBytes(req: IncomingMessage & { body?: unknown }, limit = maxPdfBytes) {
+  if (Number(req.headers["content-length"]) > limit)
+    throw Error("Choose a PDF under 16 MiB.");
   if (Buffer.isBuffer(req.body)) {
-    if (req.body.length > maxPdfBytes) throw Error("Choose a PDF under 3 MiB.");
+    if (req.body.length > limit) throw Error("Choose a PDF under 16 MiB.");
     return req.body;
   }
   if (req.body != null)
@@ -20,7 +22,7 @@ async function readBytes(req: IncomingMessage & { body?: unknown }) {
   for await (const chunk of req) {
     const buffer = Buffer.from(chunk);
     length += buffer.length;
-    if (length > maxPdfBytes) throw Error("Choose a PDF under 3 MiB.");
+    if (length > limit) throw Error("Choose a PDF under 16 MiB.");
     chunks.push(buffer);
   }
   return Buffer.concat(chunks);
@@ -105,7 +107,36 @@ export default async function handler(
       typeof name === "string"
         ? decodeURIComponent(name).split(/[\\/]/).pop()?.trim()
         : undefined;
-    const bytes = await readBytes(req);
+    let bytes: Buffer;
+    const chunk = url.searchParams.get("chunk");
+    if (chunk === null) bytes = await readBytes(req);
+    else {
+      const size = Number(url.searchParams.get("size"));
+      const digest = url.searchParams.get("digest");
+      const width = 2 * 1024 * 1024;
+      const count = Math.ceil(size / width);
+      if (!Number.isSafeInteger(size) || size <= 0 || size > maxPdfBytes || !digest || !/^[a-f0-9]{64}$/.test(digest))
+        return json(400, { error: "Choose a PDF up to 16 MiB." });
+      const prefix = `staging/${grant.userId}/${grant.id}/`;
+      if (chunk !== "finish") {
+        const index = Number(chunk);
+        if (!Number.isInteger(index) || index < 0 || index >= count || String(index) !== chunk)
+          return json(400, { error: "Invalid PDF chunk." });
+        const part = await readBytes(req, width);
+        if (part.length !== Math.min(width, size - index * width)) return json(400, { error: "Incomplete PDF chunk." });
+        await put(prefix + chunk, part, { access: "private", ttlDays: 1, addRandomSuffix: false, allowOverwrite: true });
+        return json(200, { received: index });
+      }
+      const parts: Buffer[] = [];
+      for (let i = 0; i < count; i++) {
+        const part = await get(prefix + i, { access: "private", useCache: false });
+        if (part?.statusCode !== 200) return json(409, { error: "Incomplete PDF. Retry the upload." });
+        parts.push(Buffer.from(await new Response(part.stream).arrayBuffer()));
+      }
+      bytes = Buffer.concat(parts);
+      if (bytes.length !== size || createHash("sha256").update(bytes).digest("hex") !== digest)
+        return json(409, { error: "PDF chunks changed. Retry the upload." });
+    }
     if (!bytes.subarray(0, 1024).includes("%PDF-"))
       return json(400, { error: "Choose a valid PDF file." });
     const file = await sourceStore.saveFile(

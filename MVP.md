@@ -50,7 +50,7 @@ The learner’s Claude subscription authors the modules. Supervisor stores the o
 
 ## Native Claude file upload
 
-The pilot accepts a text-based PDF of up to 3 MiB and 100 pages through its browser upload. The intended Claude flow is to attach that PDF once, ask “teach me about this file”, approve the transfer, and receive modules linked to the saved knowledge source.
+The pilot accepts a text-based PDF of up to 16 MiB and 800 pages through its browser upload. The intended Claude flow is to attach that PDF once, ask “teach me about this file”, approve the transfer, and receive modules linked to the saved knowledge source.
 
 - **Directory submission** — Use the remote address `https://supervisor-jacobcutts.vercel.app/api/mcp`. The pilot's manually issued bearer needs an OAuth flow for individual learners. Prepare the privacy policy, support contact, documentation, tool annotations, icon and MCP App screenshots. A paid Claude account can submit.
 - **Host approval** — After submitting, email `mcp-review@anthropic.com` with subject `Connector file hosts: Supervisor`. Request upload access for the exact production host `supervisor-jacobcutts.vercel.app`. Explain that Supervisor controls this Vercel deployment, all pilot learners share it, and it receives uploads on Vercel before writing to private storage. Include the Claude test account email, organization ID if applicable, and an explicit request to enable the beta for that account.

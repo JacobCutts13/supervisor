@@ -5,7 +5,7 @@ import {
   randomBytes,
   randomUUID,
 } from "node:crypto";
-import { get, put } from "@vercel/blob";
+import { get, put, issueSignedToken, presignUrl } from "@vercel/blob";
 import { ProtocolError } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { sourceLink, type SourceGrant } from "./source-links.js";
@@ -33,7 +33,7 @@ export const uploadTool = {
   name: uploadName,
   title: "Upload a knowledge source",
   description:
-    "Uploads a text-based PDF of up to 3 MiB and 100 pages and returns its source ID. Without a file, returns a private browser upload link and a source ID.",
+    "Uploads a text-based PDF of up to 16 MiB and 800 pages and returns its source ID. Without a file, returns a private browser upload link and a source ID.",
   annotations: {
     openWorldHint: false,
     title: "Upload a knowledge source",
@@ -139,13 +139,18 @@ export async function transfer(
     !/^[\w-]{43}$/.test(f.digest.value)
   )
     return failure(
-      "Choose a text-based PDF under 3 MiB with a SHA-256 digest.",
+      "Choose a text-based PDF under 16 MiB with a SHA-256 digest.",
     );
   if (state === undefined) {
-    const url = sourceLink(origin, key, userId, id, "stage", {
+    let url = sourceLink(origin, key, userId, id, "stage", {
       size: f.size,
       digest: f.digest.value,
     });
+    if (f.size > 2 * 1024 * 1024) {
+      const limits = { pathname: stagingPath(userId, id), validUntil: Date.now() + 30 * 60_000, maximumSizeInBytes: f.size, allowedContentTypes: ["application/octet-stream"] };
+      const token = await issueSignedToken({ ...limits, operations: ["put"] });
+      url = (await presignUrl(token, { ...limits, operation: "put", access: "private", ttlDays: 1, addRandomSuffix: false, allowOverwrite: true })).presignedUrl;
+    }
     const iv = randomBytes(12);
     const cipher = createCipheriv("aes-256-gcm", secret, iv);
     const payload = Buffer.concat([
@@ -199,7 +204,7 @@ export async function transfer(
     };
   } catch {
     return failure(
-      "Could not save the source. Check that it is a text-based PDF of up to 100 pages and retry.",
+      "Could not save the source. Check that it is a text-based PDF of up to 800 pages and retry.",
     );
   }
 }

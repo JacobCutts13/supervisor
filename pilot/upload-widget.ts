@@ -1,3 +1,4 @@
+import { uploadFile } from "./upload-file.js";
 import { actionButton, setButtonLoading } from "./ui";
 import type { App } from "@modelcontextprotocol/ext-apps";
 import { moduleMessaging } from "./module-messaging";
@@ -13,7 +14,7 @@ export function mountUpload(app: App, root: HTMLElement, connect: () => Promise<
   const heading = document.createElement("h2");
   heading.textContent = "Upload a knowledge source";
   const help = document.createElement("p");
-  help.textContent = "Choose or drop a text-based PDF, up to 3 MiB and 100 pages. Password-protected PDFs are not supported.";
+  help.textContent = "Choose or drop a text-based PDF, up to 16 MiB and 800 pages. Password-protected PDFs are not supported.";
   const input = document.createElement("input");
   input.type = "file";
   input.accept = ".pdf,application/pdf";
@@ -45,8 +46,8 @@ export function mountUpload(app: App, root: HTMLElement, connect: () => Promise<
   }
   async function upload(file?: File) {
     if (!file || busy || ready || !uploadUrl) return;
-    if (!file.size || file.size > 3 * 1024 * 1024 || !file.name.toLowerCase().endsWith(".pdf")) {
-      status.textContent = "Choose a non-empty PDF up to 3 MiB.";
+    if (!file.size || file.size > 16 * 1024 * 1024 || !file.name.toLowerCase().endsWith(".pdf")) {
+      status.textContent = "Choose a non-empty PDF up to 16 MiB.";
       input.value = "";
       return;
     }
@@ -55,7 +56,7 @@ export function mountUpload(app: App, root: HTMLElement, connect: () => Promise<
     choose.disabled = true;
     status.textContent = "Uploading and checking PDF…";
     try {
-      const response = await fetch(uploadUrl, { method: "POST", body: file, credentials: "omit", headers: { "content-type": "application/octet-stream", "x-file-name": encodeURIComponent(file.name) } });
+      const response = await uploadFile(uploadUrl, file);
       const data = await response.json();
       if (!response.ok) throw Error(data.error || "Could not confirm upload. Retry with the same PDF.");
       await saved(data, true);

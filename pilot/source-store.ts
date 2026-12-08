@@ -85,7 +85,7 @@ export const sourceStore: SourceStore = {
     return file;
   },
   async saveFile(userId, id, title, bytes) {
-    if (bytes.length > maxPdfBytes) throw Error("Choose a PDF under 3 MiB.");
+    if (bytes.length > maxPdfBytes) throw Error("Choose a PDF under 16 MiB.");
     const base = `sources/${userId}/${id}`;
     const digest = createHash("sha256").update(bytes).digest("hex");
     const existing = await readManifest(base + ".json");

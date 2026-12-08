@@ -9,6 +9,7 @@ import type { Store } from "./server.js";
 import type { SourceAccess } from "./sources.js";
 import type { Session } from "./state.js";
 
+import { pdfAnchor } from "./sources.js";
 import { quoteOffset } from "./source-pdf.js";
 
 import { loadNotes } from "./notes.js";
@@ -61,7 +62,7 @@ const draft = z.discriminatedUnion("type", [
     type: z.literal("text"),
     content: z.union([
       z.object({ rawText: z.string().min(1).max(262144).refine(value => Boolean(value.trim())) }).strict(),
-      z.object({ knowledgeSourceId: z.string().uuid() }).strict(),
+      z.object({ knowledgeSourceId: z.string().uuid(), anchor: pdfAnchor.optional() }).strict(),
     ]).describe("Supply rawText to read and annotate inline prose, or knowledgeSourceId to read a saved source in full."),
     knowledgeSourceRefs: refs.optional(),
   }),
@@ -82,7 +83,7 @@ const draft = z.discriminatedUnion("type", [
   }),
 ]);
 type Draft = z.infer<typeof draft>;
-type TextModule = { type: "text"; content: { rawText: string; knowledgeSourceId?: string }; knowledgeSourceRefs: z.infer<typeof refs> };
+type TextModule = { type: "text"; content: { rawText: string; knowledgeSourceId?: string; anchor?: z.infer<typeof pdfAnchor> }; knowledgeSourceRefs: z.infer<typeof refs> };
 type Module = (Exclude<Draft, { type: "text" }> | TextModule) & { id: string };
 export type Attempt = {
   id: string;
@@ -252,7 +253,7 @@ export function registerModuleTools(
         destructiveHint: true,
       },
       description:
-        "Saves and displays 1–12 text, visualizer, multipleChoice or freeText modules in the supplied order. Use text for material to read and annotate. Supply rawText for inline prose or knowledgeSourceId for a whole saved source. Other module types require source references. Put scenario context and the actual question in separate prompt paragraphs. Do not embed diagnostic counters or progress labels in the prompt; the widget shows progress. After success, let the card lead. End the turn or give one short next step. Omit skill tables, lesson recaps and repeated questions unless the user asks for them. If the call fails or Supervisor is unreachable, briefly report that creation is unconfirmed.",
+        "Saves and displays 1–12 text, visualizer, multipleChoice or freeText modules in the supplied order. Use text for material to read and annotate. Supply rawText for inline prose or knowledgeSourceId for a whole saved source. When asked to open a chapter, supply its inclusive physical PDF anchor in content. When asked to teach, read the chapter and create the requested teaching activity. Other module types require source references. Put scenario context and the actual question in separate prompt paragraphs. Do not embed diagnostic counters or progress labels in the prompt; the widget shows progress. After success, let the card lead. End the turn or give one short next step. Omit skill tables, lesson recaps and repeated questions unless the user asks for them. If the call fails or Supervisor is unreachable, briefly report that creation is unconfirmed.",
       inputSchema: { modules: z.array(draft).min(1).max(12) },
       _meta: meta,
     },
@@ -272,7 +273,7 @@ export function registerModuleTools(
         const references = [...(module.knowledgeSourceRefs ?? [])];
         if ("knowledgeSourceId" in module.content) {
           const { knowledgeSourceId } = module.content;
-          if (!references.some(ref => ref.knowledgeSourceId === knowledgeSourceId)) references.push({ knowledgeSourceId });
+          if (!references.some(ref => ref.knowledgeSourceId === knowledgeSourceId)) references.push({ knowledgeSourceId, ...(module.content.anchor && {anchor:{type:"pdf",page:module.content.anchor.page}}) });
         }
         return { ...module, knowledgeSourceRefs: references };
       });
@@ -302,15 +303,15 @@ export function registerModuleTools(
           const id = randomUUID();
           if (m.type !== "text") return { ...m, id };
           if ("rawText" in m.content) return { ...m, content: m.content, id };
-          const { knowledgeSourceId } = m.content;
-          let source = await validatedPages(knowledgeSourceId);
+          const { knowledgeSourceId, anchor } = m.content;
+          let source = await validatedPages(knowledgeSourceId, undefined, anchor);
           const pages = source.pages.map(page => page.text);
           while ("nextPage" in source && source.nextPage) {
-            source = await validatedPages(knowledgeSourceId, source.nextPage);
+            source = await validatedPages(knowledgeSourceId, source.nextPage, anchor);
             pages.push(...source.pages.map(page => page.text));
           }
           const rawText = source.content ?? pages.join("\n\n");
-          return { ...m, id, content: { knowledgeSourceId, rawText } };
+          return { ...m, id, content: { ...m.content, rawText } };
         })),
         continuedModuleIds: [],
       };
