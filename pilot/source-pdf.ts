@@ -168,7 +168,7 @@ export async function artworkPages(bytes: Uint8Array, first: number, last: numbe
           let ink = false;
           for (let x = 0; x < canvas.width; x++) {
             const i = (y * canvas.width + x) * 4;
-            if (Math.min(data[i], data[i + 1], data[i + 2]) < 185) { columns.add(x); ink = true; }
+            if (Math.min(data[i], data[i + 1], data[i + 2]) < 255) { columns.add(x); ink = true; }
           }
           if (ink) rows++;
         }

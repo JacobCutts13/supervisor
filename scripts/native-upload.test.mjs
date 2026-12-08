@@ -310,7 +310,7 @@ test("native PDF transfer through discovery, private staging, retry and readback
   assert.ok(opened._meta.evidenceUrls[module.id][0].endsWith("#page=198"));
   const figures = opened._meta.figures[module.id];
   if (!process.env.SUPERVISOR_LOCAL_BOOK)
-    assert.deepEqual(figures.map(f => f.label), ["Figure 200", "Page 201", "Page 202", "Figure 219"]);
+    assert.deepEqual(figures.map(f => f.label), ["Figure 200", "Page 201", "Page 202", "Page 203", "Figure 219"]);
   else assert.deepEqual(figures.filter(f => f.pageOffset >= 0).map(f => f.page), [200,219]);
   for (const f of figures) {
     if (f.pageOffset >= 0) assert.ok(opened._meta.rawText[module.id].startsWith(f.label, f.offset));
