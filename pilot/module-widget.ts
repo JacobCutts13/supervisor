@@ -1,3 +1,4 @@
+import { renderPdf, type PdfBlock } from "./pdf-layout.js";
 import { insertFigures, type PdfFigure } from "./figure-widget.js";
 import { readSavedModule, referenceSavedText } from "./saved-module.js";
 import { visualizer } from "./visualizer-widget.js";
@@ -138,7 +139,8 @@ export function mountModules(
       bindNote(el, moduleId, field, notes, source);
       return;
     }
-    const positions = markdown(el, source, field !== "text");
+    const blocks = field === "text" && layouts.get(moduleId);
+    const positions = blocks && blocks.length ? renderPdf(el, source, blocks) : markdown(el, source, field !== "text");
     if (field === "text") insertFigures(el, positions, figures.get(moduleId) ?? [], async figure => {
       const module = modules.find(m => m.id === moduleId);
       if (module?.type !== "text" || !module.content.knowledgeSourceId) throw Error("Source unavailable");
@@ -154,6 +156,7 @@ export function mountModules(
     if (widgetKey) bindNote(el, moduleId, field, notes, source, positions);
   }
   let receivedResult = false;
+  const layouts = new Map<string,PdfBlock[]>();
   const figures = new Map<string, PdfFigure[]>();
   const evidencePreviews = new Map<string, (SourcePreview | null)[]>();
   const evidenceUrls = new Map<string, (string | null)[]>();
@@ -279,6 +282,9 @@ export function mountModules(
       for (const [id, value] of Object.entries(meta.grading)) {
         if (value && typeof value === "object" && "correctIndices" in value && Array.isArray(value.correctIndices) && value.correctIndices.every((index: unknown) => typeof index === "number") && "rationale" in value && typeof value.rationale === "string") grading.set(id, { correctIndices: value.correctIndices, rationale: value.rationale });
       }
+    }
+    if (meta?.layouts && typeof meta.layouts === "object") {
+      for (const [id, blocks] of Object.entries(meta.layouts)) if (Array.isArray(blocks)) layouts.set(id,blocks);
     }
     if (meta?.figures && typeof meta.figures === "object") {
       for (const [id, entries] of Object.entries(meta.figures)) {

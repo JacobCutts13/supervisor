@@ -44,7 +44,7 @@ async function rejected(client, name, args = {}) {
 async function makePdf() {
   const page = await browser.newPage();
   try {
-    await page.setContent('<main style="break-after:page">Calendars</main><main style="break-after:page"><svg width="220" height="100"><path d="M10 10 L180 10 L100 80 Z" fill="steelblue"/></svg></main><main><svg width="220" height="100"><rect x="10" y="15" width="180" height="70" fill="steelblue"/><text x="35" y="50">Calendar cycle</text></svg><div>Figure 1. Calendar cycle.</div><div>' + fact + '</div></main>');
+    await page.setContent('<main style="break-after:page">Calendars</main><main style="break-after:page"><svg width="220" height="100"><path d="M10 10 L180 10 L100 80 Z" fill="steelblue"/></svg></main><main><svg width="220" height="100"><rect x="10" y="15" width="180" height="70" fill="steelblue"/><text x="35" y="50">Calendar cycle</text></svg><div>Figure 1. Calendar cycle.</div><div>' + fact + '</div><div>Repeated label. Repeated label.</div><p>The calendar continues</p></main><main style="break-before:page">across the boundary.</main>');
     return await page.pdf();
   } finally {
     await page.close();
@@ -84,15 +84,22 @@ try {
   const pdf = await makePdf();
   const knowledgeSourceId = await upload(client, pdf);
   const source = (await call(client, "read_knowledge_source", { knowledgeSourceId, startPage: 3 })).structuredContent;
-  assert.equal(source.pageCount, 3);
+  assert.equal(source.pageCount, 4);
   assert.equal(source.pages[0].page, 3);
   assert.ok(source.pages[0].text.includes(fact));
   await rejected(other, "read_knowledge_source", { knowledgeSourceId });
 
-  const sourceReader = { type: "text", content: { knowledgeSourceId, anchor: { type: "pdf", page: 2, endPage: 3 } } };
+  const sourceReader = { type: "text", content: { knowledgeSourceId, anchor: { type: "pdf", page: 2, endPage: 4 } } };
   const readerArgs = { modules: [sourceReader] };
   const reading = await call(client, "create_modules", readerArgs);
   const readerId = reading.structuredContent.modules[0].id;
+  const raw = reading._meta.rawText[readerId];
+  const repeated = "Repeated label.";
+  const legacyStart = raw.lastIndexOf(repeated);
+  assert.ok(legacyStart > raw.indexOf(repeated));
+  const legacyId = randomUUID();
+  await call(client, "save_note", { noteId: legacyId, widgetKey: reading._meta.noteWidgetKey,
+    passage: { moduleId: readerId, field: "text", start: legacyStart, end: legacyStart + repeated.length, quote: repeated } });
   const [standalone, figure] = reading._meta.figures[readerId];
   assert.equal(standalone.label, "Page 2");
   assert.ok(reading._meta.rawText[readerId].startsWith("Figure 1.", figure.offset));
@@ -123,7 +130,10 @@ try {
   assert.ok(await enlarge.evaluate(el => el === document.activeElement));
   assert.equal(await enlarge.evaluate(() => scrollY), scroll);
   await enlarge.evaluate((el, fact) => {
-    const leaf = el.nextSibling;
+    const walker = document.createTreeWalker(el.closest(".markdown"), NodeFilter.SHOW_TEXT);
+    let leaf;
+    while ((leaf = walker.nextNode()) && !leaf.textContent.includes(fact)) {}
+    if (!leaf) throw Error("Missing source sentence");
     const start = leaf.textContent.indexOf(fact);
     const range = document.createRange();
     range.setStart(leaf, start);
@@ -150,12 +160,36 @@ try {
   assert.equal(await editor.evaluate(() => scrollY), beforeRefresh);
   await reader.getByRole("button", { name: "Save", exact: true }).click();
   await reader.locator("mark").filter({ hasText: fact }).waitFor();
+  const crossPage = "calendar continues\n\nacross the boundary";
+  await reader.locator(".pdf-passage").evaluate((el,quote) => {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    let leaf;
+    while ((leaf = walker.nextNode()) && !leaf.textContent.includes(quote)) {}
+    if (!leaf) throw Error("Missing continuous paragraph");
+    const start = leaf.textContent.indexOf(quote);
+    const range = document.createRange();
+    range.setStart(leaf,start);
+    range.setEnd(leaf,start + quote.length);
+    getSelection().removeAllRanges();
+    getSelection().addRange(range);
+    el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  }, crossPage);
+  await reader.getByRole("textbox", {name:"Add a note"}).fill("Physical page continuation");
+  await reader.getByRole("button", {name:"Save",exact:true}).click();
+  await reader.locator("mark").filter({hasText:"calendar continues"}).waitFor();
   const returningReader = await connect(userToken);
   const reopened = await call(returningReader, "create_modules", readerArgs);
   assert.equal(reopened.structuredContent.modules[0].id, readerId);
   const note = reopened.structuredContent.notes.find(n => n.quote === fact);
   assert.equal(note.start, reading._meta.rawText[readerId].indexOf(fact));
   assert.equal(note.messages[0].body, "Synthetic figure note");
+  assert.equal(reopened.structuredContent.notes.find(n => n.id === legacyId)?.start, legacyStart);
+  const crossNote = reopened.structuredContent.notes.find(n => n.quote === crossPage);
+  assert.equal(crossNote?.start,raw.indexOf(crossPage));
+  const hits = await call(returningReader,"search_knowledge",{query:"calendar boundary"});
+  assert.ok(hits.structuredContent.notes.some(n => n.id === crossNote.id));
+  const citations = await call(returningReader,"search_knowledge",{query:"boundary"});
+  assert.ok(citations.structuredContent.sources.some(s => s.knowledgeSourceId === knowledgeSourceId && s.passages.some(p => p.anchor?.page === 4)));
   await readerPage.close();
   const reopenedPage = await browser.newPage();
   const reopenedFrame = await mountActivity(reopenedPage, app.contents[0].text, readerArgs, reopened, request => returningReader.callTool(request));

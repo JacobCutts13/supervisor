@@ -289,7 +289,8 @@ export function noteWidget(
     const mapped = new WeakMap<Text, number>();
     let plainOffset = 0;
     for (const leaf of leaves) {
-      const base = positions?.get(leaf) ?? plainOffset;
+      const base = positions ? positions.get(leaf) : plainOffset;
+      if (base === undefined) continue;
       plainOffset += leaf.length;
       const limit = base + leaf.length;
       const offsets = [
