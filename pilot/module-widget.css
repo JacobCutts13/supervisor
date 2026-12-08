@@ -238,3 +238,33 @@ button.pdf-figure { display: block; width: 100%; padding: 0; margin: 1em 0 .35em
 .pdf-figure-dialog::backdrop { background: #0009; }
 .pdf-figure-dialog button { position: sticky; top: 0; left: 0; width: auto; background: Canvas; color: CanvasText; }
 .pdf-figure-dialog canvas { display: block; width: auto; max-width: none; }
+
+main[data-upload] section {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  border: 1px dashed var(--muted);
+}
+main[data-upload] section > div { flex: 1 1 18rem; }
+main[data-upload] section h2 { margin: 0; }
+main[data-upload] section p { margin: 4px 0 0; color: var(--muted); font-size: 13px; line-height: 18px; }
+main[data-upload] section .ui-button { margin: 0; }
+main[data-upload] section [role=status] { flex-basis: 100%; margin: 0; color: inherit; }
+main[data-upload] [role=status]:empty { display: none; }
+main[data-upload] section.saved { border-style: solid; border-color: var(--line); }
+main[data-upload] section.dragging { border-color: var(--focus); }
+main[data-upload] section.dragging::after {
+  content: "Release to upload PDF";
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: inherit;
+  background: var(--surface);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 2px var(--focus);
+  font-weight: 550;
+  pointer-events: none;
+}

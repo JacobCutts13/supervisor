@@ -36,15 +36,22 @@ export function createServer(
   const digest = createHash("sha256").update(modulesHtml).digest("hex");
   const modulesUri = `ui://supervisor/modules-${digest}.html`;
   registerModuleTools(server, store, modulesUri, access);
-  if (access) registerSourceTools(server, access, store);
-  if (access) registerAppResource(server, "Upload a knowledge source", "ui://supervisor/upload_knowledge_source.html", {}, async () => ({
-    contents: [{
-      uri: "ui://supervisor/upload_knowledge_source.html",
-      mimeType: RESOURCE_MIME_TYPE,
-      text: html.replace("<main ", '<main data-upload="true" '),
-      _meta: { ui: { csp: { connectDomains: [new URL(access.origin).origin] } } },
-    }],
-  }));
+  if (access) {
+    const uploadHtml = html.replace("<main ", '<main data-upload="true" ');
+    const uploadDigest = createHash("sha256").update(uploadHtml).digest("hex");
+    const uploadUri = `ui://supervisor/upload_knowledge_source-${uploadDigest}.html`;
+    registerSourceTools(server, access, store, uploadUri);
+    for (const resourceUri of [uploadUri, "ui://supervisor/upload_knowledge_source.html"]) {
+      registerAppResource(server, resourceUri === uploadUri ? "Upload a knowledge source" : "Legacy upload", resourceUri, {}, async () => ({
+        contents: [{
+          uri: resourceUri,
+          mimeType: RESOURCE_MIME_TYPE,
+          text: uploadHtml,
+          _meta: { ui: { csp: { connectDomains: [new URL(access.origin).origin] } } },
+        }],
+      }));
+    }
+  }
   // Existing chats can still request the original unversioned resource.
   for (const resourceUri of [modulesUri, "ui://supervisor/modules.html"]) {
     registerAppResource(server, resourceUri === modulesUri ? "Modules" : "Legacy modules", resourceUri, {}, async () => ({

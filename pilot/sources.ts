@@ -180,6 +180,7 @@ export function registerSourceTools(
   server: McpServer,
   access: SourceAccess,
   store: Store,
+  uploadUri: string,
 ) {
   function result(data: Record<string, unknown>) {
     return {
@@ -221,7 +222,7 @@ export function registerSourceTools(
       description:
         "Opens a PDF upload app, with a private browser upload link as fallback.",
       inputSchema: {},
-      _meta: { ui: { resourceUri: "ui://supervisor/upload_knowledge_source.html" } },
+      _meta: { ui: { resourceUri: uploadUri } },
     },
     async () => result(access.beginUpload()),
   );
