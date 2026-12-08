@@ -108,7 +108,7 @@ test("Chromium PDF preserves code clipboard whitespace, legacy note position and
   });
   const page = await context.newPage();
   const code = 'def label():\n    return "a  b"\n\n    return "repeat"';
-  await page.setContent("<p>repeat</p><pre></pre><p>Figure 1. Caption</p>");
+  await page.setContent('<p>repeat</p><pre style="font-size:14px;line-height:28px"></pre><p>Figure 1. Caption</p>');
   await page
     .locator("pre")
     .evaluate((el, text) => (el.textContent = text), code);

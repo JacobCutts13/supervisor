@@ -79,10 +79,18 @@ export function pageLayout(content: TextContent, source: string): PdfBlock[] {
   const body = sizes[Math.floor(sizes.length / 2)];
   const left = Math.min(...lines.map((l) => l.x));
   const blocks: PdfBlock[] = [];
+  let codeLineHeight = Infinity;
   let grid: number[] | undefined;
   for (const [i, line] of lines.entries()) {
     const before = lines[i - 1];
     const previous = blocks.at(-1);
+    if (line.mono && !before?.mono) {
+      codeLineHeight = Infinity;
+      for (let j = i + 1; lines[j]?.mono; j++) {
+        const spacing = lines[j - 1].y - lines[j].y;
+        if (spacing > 0) codeLineHeight = Math.min(codeLineHeight, spacing);
+      }
+    }
     if (!line.mono && line.cells.length) {
       grid ??= line.columns;
       if (
@@ -134,7 +142,7 @@ export function pageLayout(content: TextContent, source: string): PdfBlock[] {
           before?.mono && {
             lineBreaks: Math.max(
               1,
-              Math.min(32, Math.round(gap / (line.size * 1.2))),
+              Math.min(32, Math.round(gap / codeLineHeight)),
             ),
           }),
         ...(line.spaces.length && { spaces: line.spaces }),
