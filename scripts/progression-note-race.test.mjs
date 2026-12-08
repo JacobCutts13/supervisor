@@ -11,8 +11,8 @@ for (const save of [false,true]) test(`delayed progression preserves note draft 
   const browser=await chromium.launch();t.after(()=>browser.close());
   const page=await browser.newPage({viewport:{width:360,height:800},reducedMotion:reduced?'reduce':'no-preference'});page.setDefaultTimeout(5000);
   const question={id:'q',type:'multipleChoice',content:{prompt:'Question?',choices:['A','B']},knowledgeSourceRefs:[],attempts:[]};
-  if (summary) { question.type='summary'; question.content={text:'Summary note passage'}; }
-  const next={id:'next',type:'summary',content:{text:'Next saved module'},knowledgeSourceRefs:[],attempts:[]};
+  if (summary) { question.type='text'; question.content={rawText:'Summary note passage'}; }
+  const next={id:'next',type:'text',content:{rawText:'Next saved module'},knowledgeSourceRefs:[],attempts:[]};
   let releaseProgress; const progressGate=new Promise(r=>releaseProgress=r); const continued=[];let answerCalls=0,advanceCalls=0,responseAt=0,advanceAt=0;
   let resolveAnswer;const answerGate=new Promise(resolve=>{resolveAnswer=resolve;});
   const snapshot=()=>({content:[],structuredContent:{modules:[question,next],continuedModuleIds:continued},_meta:{noteWidgetKey:'a'.repeat(64),grading:{q:{correctIndices:[0],rationale:'Saved rationale'}}}});

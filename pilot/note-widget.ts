@@ -76,8 +76,8 @@ export function noteWidget(
       element.style.maxHeight = Math.max(60, Math.min(360, belowPreferred ? belowSpace : aboveSpace)) + "px";
       element.style.left = Math.max(8, Math.min(rect.left, width - element.offsetWidth - 8)) + "px";
       const below = rect.bottom + 8;
-      element.style.top = Math.max(8, belowPreferred
-        ? below : rect.top - element.offsetHeight - 8) + "px";
+      const preferredTop = belowPreferred ? below : rect.top - element.offsetHeight - 8;
+      element.style.top = Math.max(8, Math.min(preferredTop, height - element.offsetHeight - 8)) + "px";
     }
     const reposition = () => {
       if (!editor.hidden) place(editor);

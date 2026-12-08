@@ -34,8 +34,8 @@ async function compareButton(page, button, expected) {
   compare(await measured(button.locator('kbd').first(), keyFields), expected.keycap, keyFields, 'support shortcut');
 }
 
-const summary = { id: 'summary', type: 'summary', content: { text: 'A synthetic passage about careful observation.' }, attempts: [], knowledgeSourceRefs: [{ anchor: { page: 1 } }] };
-const result = { content: [], structuredContent: { modules: [summary], notes: [] }, _meta: { noteWidgetKey: 'synthetic-only', evidencePreviews: { summary: [{ title: 'Synthetic source', page: 1, excerpt: 'Careful observation.' }] }, evidenceUrls: { summary: ['https://source.test/'] } } };
+const summary = { id: 'text', type: 'text', content: { rawText: 'A synthetic passage about careful observation.' }, attempts: [], knowledgeSourceRefs: [{ anchor: { page: 1 } }] };
+const result = { content: [], structuredContent: { modules: [summary], notes: [] }, _meta: { noteWidgetKey: 'synthetic-only', evidencePreviews: { text: [{ title: 'Synthetic source', page: 1, excerpt: 'Careful observation.' }] }, evidenceUrls: { text: ['https://source.test/'] } } };
 const evidence = process.env.SUPERVISOR_UI_EVIDENCE;
 for (const width of [360, 640]) for (const theme of ['light', 'dark']) {
   test(`production widget controls ${width} ${theme}`, async t => {
@@ -49,7 +49,7 @@ for (const width of [360, 640]) for (const theme of ['light', 'dark']) {
       if (name === 'save_note') { saveCount++; await saveGate; return { isError: true, content: [{ type: 'text', text: 'Synthetic failure' }] }; }
       return result;
     }, undefined, { theme });
-    await frame.getByRole('heading', { name: 'Summary' }).waitFor();
+    await frame.getByRole('heading', { name: 'Text' }).waitFor();
     const measurements = await frame.locator('main').evaluate(async main => {
       await document.fonts.ready;
       const style = getComputedStyle(document.body);
@@ -64,7 +64,7 @@ for (const width of [360, 640]) for (const theme of ['light', 'dark']) {
     await citation.click();
     await frame.getByRole('dialog').waitFor({ state: 'visible' });
     await frame.getByRole('button', { name: 'Close', exact: true }).click();
-    const passage = frame.locator('.markdown').filter({ hasText: summary.content.text });
+    const passage = frame.locator('.markdown').filter({ hasText: summary.content.rawText });
     await passage.evaluate(el => {
       const range = document.createRange(); range.selectNodeContents(el);
       getSelection().removeAllRanges(); getSelection().addRange(range);

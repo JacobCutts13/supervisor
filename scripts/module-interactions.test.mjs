@@ -11,7 +11,7 @@ for (const width of [360,640]) for (const theme of ['light','dark']) {
     page.setDefaultTimeout(5000);
     const notes = [], writes = [];
     const modules = [
-      {id:'s',type:'summary',content:{text:'# Heading\n\nStudy **it**. Study **it**.\n\n- List item'},knowledgeSourceRefs:[],attempts:[]},
+      {id:'s',type:'text',content:{rawText:'# Heading\n\nStudy **it**. Study **it**.\n\n- List item'},knowledgeSourceRefs:[],attempts:[]},
       {id:'q',type:'multipleChoice',content:{prompt:'Which **answer**?',choices:['First **choice**','Second choice']},knowledgeSourceRefs:[],attempts:[{id:'a',choiceIndices:[0],correctIndices:[0],correct:true,rationale:'Because **evidence**.'}]},
     ];
     const snapshot = () => ({content:[],structuredContent:{modules,notes,continuedModuleIds:['s','q']},_meta:{noteWidgetKey:'a'.repeat(64)}});
@@ -66,7 +66,7 @@ test('overlapping unread notes preview without acknowledging, preserve drafts an
   const notes=[{id:'one',moduleId:'s',field:'text',start:0,end:19,quote:text.slice(0,19),unread:true,messages:[{id:'r1',author:'agent',body:'First reply'}]},
     {id:'two',moduleId:'s',field:'text',start:7,end:19,quote:text.slice(7,19),unread:true,messages:[{id:'r2',author:'agent',body:'Second reply'}]}];
   let acknowledgements=0;
-  const result={content:[],structuredContent:{modules:[{id:'s',type:'summary',content:{text},knowledgeSourceRefs:[],attempts:[]}],notes},_meta:{noteWidgetKey:'a'.repeat(64)}};
+  const result={content:[],structuredContent:{modules:[{id:'s',type:'text',content:{rawText: text},knowledgeSourceRefs:[],attempts:[]}],notes},_meta:{noteWidgetKey:'a'.repeat(64)}};
   const frame=await mountActivity(page,await buildWidget(),{},result,async ({name,arguments:args})=>{
     if(name!=='save_note')return result;
     const note=notes.find(n=>n.id===args.noteId);acknowledgements++;

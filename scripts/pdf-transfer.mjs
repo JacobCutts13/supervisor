@@ -103,7 +103,7 @@ const source = result(await call("read_knowledge_source", { knowledgeSourceId })
 assert.ok(source.structuredContent.pages[0].text.includes(fact));
 assert.equal((await call("read_knowledge_source", { knowledgeSourceId }, other)).result?.isError, true);
 const ref = { knowledgeSourceId, anchor: { type: "pdf", page: 1 }, snippet: fact };
-const lesson = { type: "summary", content: { text: fact }, knowledgeSourceRefs: [ref] };
+const lesson = { type: "text", content: { rawText: fact }, knowledgeSourceRefs: [ref] };
 const created = result(await call("create_modules", { modules: [lesson] }), "create module");
 const id = created.structuredContent.modules[0].id;
 const evidence = new URL(created._meta.evidenceUrls[id][0]);

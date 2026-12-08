@@ -47,8 +47,8 @@ export function validatePassage(anchor: Passage, library?: ModuleLibrary) {
     .find((m) => m.id === anchor.moduleId);
   let value: string | undefined;
   if (module?.type === "visualizer" && anchor.field === "text") value = module.content.description;
-  if (module?.type === "summary" && anchor.field === "text")
-    value = module.content.text;
+  if (module?.type === "text" && anchor.field === "text")
+    value = module.content.rawText;
   if (module?.type === "freeText") {
     if (anchor.field === "prompt") value = module.content.prompt;
     const [field, attemptId] = anchor.field.split(":");

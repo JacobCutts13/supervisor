@@ -11,7 +11,7 @@ const note = {id:'n', moduleId:'first', field:'text', start:source.indexOf(quote
   quote, messages:[{id:'m',author:'user',body:'First note'}]};
 const modules = [
   {id:'diagram',type:'visualizer',content:{title:'Earlier diagram',description:'A labeled diagram',html:'<svg viewBox="0 0 100 100"><text x="10" y="40">Label</text></svg>'}},
-  ...['first','next'].map(id => ({id,type:'summary',content:{text:source}})),
+  ...['first','next'].map(id => ({id,type:'text',content:{rawText:source}})),
 ].map(m => ({...m,attempts:[],knowledgeSourceRefs:[]}));
 
 async function lesson(t, reducedMotion) {

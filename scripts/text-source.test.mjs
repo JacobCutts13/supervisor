@@ -47,10 +47,26 @@ test('agent text preserves Markdown and Unicode, retries and ownership, and reje
   await access.validateRefs([{knowledgeSourceId:first.knowledgeSourceId,snippet:'**Exact**\ttext'}]);
   await assert.rejects(access.validateRefs([{knowledgeSourceId:first.knowledgeSourceId,anchor:{type:'pdf',page:1}}]));
   await assert.rejects(access.validateRefs([{knowledgeSourceId:first.knowledgeSourceId,snippet:'made up'}]));
+  const display = content => client.callTool({name:'create_modules',arguments:{modules:[{type:'text',content}]}});
+  const inline = await display({rawText:content});
+  assert.equal(inline._meta.rawText[inline.structuredContent.modules[0].id], content);
+  const article = await display({knowledgeSourceId:first.knowledgeSourceId});
+  assert.equal(article._meta.rawText[article.structuredContent.modules[0].id], content);
+  const longText = "🦉".repeat(50000);
+  const batch = await client.callTool({name:"create_modules",arguments:{modules:
+    Array.from({length:12}, () => ({type:"text",content:{rawText:longText}})),
+  }});
+  assert.equal(Object.keys(batch._meta.rawText).length, 12);
+  assert.ok(Object.values(batch._meta.rawText).every(body => body === longText));
+  const modelBytes = Buffer.byteLength(JSON.stringify([batch.content, batch.structuredContent]));
+  assert.ok(modelBytes < 10000);
+  t.diagnostic(`12 inline modules: ${modelBytes} model-visible bytes, ${Buffer.byteLength(JSON.stringify(batch))} bytes on the wire`);
+  assert.ok((await display({})).isError);
+  assert.ok((await display({rawText:'Ambiguous',knowledgeSourceId:first.knowledgeSourceId})).isError);
   const original = 'Unrelated introduction. '.repeat(100) + 'Cafe\u0301\t  important\r\npassage 🦉.';
   const cited = await access.createText('Long source', original);
   const createModule = () => client.callTool({name:'create_modules',arguments:{modules:[{
-    type:'summary',content:{text:'A short summary.'},
+    type:'text',content:{rawText:'A short summary.'},
     knowledgeSourceRefs:[{knowledgeSourceId:cited.knowledgeSourceId,snippet:'Café important passage 🦉.'}],
   }]}});
   const result = await createModule();

@@ -1,3 +1,4 @@
+import { readSavedModule, referenceSavedText } from "./saved-module.js";
 import { visualizer } from "./visualizer-widget.js";
 import { freeTextWidget, mergeWrittenAttempts } from "./free-text-widget";
 import type { Attempt } from "./modules";
@@ -68,7 +69,6 @@ export function mountModules(
   const notices = new Map<string, string>();
   let modules: PresentedModule[] = [];
   let notes: Note[] = [];
-  let noteRevision = 0;
   let continued = new Set<string>();
   const continuing = new Set<string>();
   const completionAttempts = new Map<string, string>();
@@ -124,7 +124,6 @@ export function mountModules(
         throw Error("Could not save. Reopen the note and try again.");
       const updated = response.structuredContent?.note as Note | undefined;
       if (!updated) throw Error("Could not confirm the saved note.");
-      noteRevision++;
       notes = [...notes.filter((n) => n.id !== updated.id), updated];
       return updated;
     },
@@ -284,15 +283,19 @@ export function mountModules(
   const selections = new Map<string, number[]>();
   const pending = new Set<string>();
   const failures = new Map<string, string>();
-  function apply(snapshot: Record<string, unknown> | undefined, revision = noteRevision) {
+  function apply(snapshot: Record<string, unknown> | undefined, rawText?: unknown) {
     if (!Array.isArray(snapshot?.modules)) return false;
     if (Array.isArray(snapshot.continuedModuleIds))
       continued = new Set([
         ...continued,
         ...(snapshot.continuedModuleIds as string[]),
       ]);
-    if (revision === noteRevision && Array.isArray(snapshot.notes)) notes = snapshot.notes as Note[];
-    modules = (snapshot.modules as PresentedModule[]).map((incoming) => {
+    if (Array.isArray(snapshot.notes)) notes = snapshot.notes as Note[];
+    modules = (snapshot.modules.map(readSavedModule) as PresentedModule[]).map((incoming) => {
+      if (incoming.type === "text" && rawText && typeof rawText === "object") {
+        const body = (rawText as Record<string, unknown>)[incoming.id];
+        if (typeof body === "string") incoming = { ...incoming, content: { ...incoming.content, rawText: body } };
+      }
       const current = modules.find((m) => m.id === incoming.id);
       if (current?.type === "freeText" && incoming.type === "freeText") {
         incoming.attempts = mergeWrittenAttempts(current.attempts, incoming.attempts);
@@ -403,8 +406,8 @@ export function mountModules(
       card.tabIndex = -1;
       const heading = document.createElement("h2");
       const prompt = document.createElement("span");
-      const reading = module.type === "summary" || module.type === "visualizer";
-      prompt.textContent = module.type === "summary" ? "Summary" : module.type === "visualizer" ? module.content.title : module.content.prompt;
+      const reading = module.type === "text" || module.type === "visualizer";
+      prompt.textContent = module.type === "text" ? "Text" : module.type === "visualizer" ? module.content.title : module.content.prompt;
       heading.append(prompt);
       heading.setAttribute("aria-label", prompt.textContent);
       let citationPassage: HTMLElement = prompt;
@@ -446,7 +449,7 @@ export function mountModules(
         }
         const paragraph = document.createElement("div");
         const text = document.createElement("div");
-        text.textContent = module.type === "summary" ? module.content.text : module.content.description;
+        text.textContent = module.type === "text" ? module.content.rawText : module.content.description;
         paragraph.append(text);
         card.append(paragraph);
         citationPassage = text;
@@ -654,8 +657,8 @@ export function mountModules(
                   name: "answer_question",
                   arguments: { moduleId: module.id, attemptId, continue: true, widgetKey, ...(module.type === "freeText" && { previousAttemptId: module.attempts.at(-1)?.id }) },
                 });
-                const updated = response.structuredContent?.modules as PresentedModule[];
-                modules = modules.map(m => m.id === module.id ? updated[0] : m);
+                const updated = (response.structuredContent?.modules as unknown[]).map(readSavedModule) as PresentedModule[];
+                modules = modules.map(m => m.id === module.id ? { ...m, attempts: updated[0].attempts } as PresentedModule : m);
                 optimisticAttempts.delete(module.id);
                 savedAnswers.add(module.id);
               }
@@ -668,7 +671,7 @@ export function mountModules(
                 notices.set(module.id, "Requesting the next modules…");
                 const sent = await messaging.sendMessage(
                   "Completed modules, results, and source references: " +
-                  JSON.stringify(modules) +
+                  JSON.stringify(modules.map(referenceSavedText)) +
                   ". Based on my progress, create fresh modules or suggest a stopping point.",
                 );
                 notices.set(module.id, sent
@@ -770,7 +773,7 @@ export function mountModules(
         if (typeof r._meta?.attemptEvents === "string") grants.set(m.id, r._meta.attemptEvents);
       }
     }
-    if (apply(r.structuredContent)) receivedResult = true;
+    if (apply(r.structuredContent, r._meta?.rawText)) receivedResult = true;
   };
   connect().then(updateDiagramControls).catch(() => {
     if (!receivedResult) root.textContent = "Could not connect to the study activity.";
