@@ -316,6 +316,14 @@ test("native PDF transfer through discovery, private staging, retry and readback
     assert.equal(response.headers.get("Content-Type"), "image/png");
     const png = Buffer.from(await response.arrayBuffer());
     assert.ok(png.length > 1000);
+    if (!process.env.SUPERVISOR_LOCAL_BOOK && f.label === "Figure 200") {
+      const { createCanvas, loadImage } = await import("@napi-rs/canvas");
+      const image = await loadImage(png);
+      const ctx = createCanvas(200, 200).getContext("2d");
+      ctx.drawImage(image, 0, 0, 200, 200);
+      assert.deepEqual([...ctx.getImageData(135, 105, 1, 1).data], [255, 0, 0, 255]);
+      assert.deepEqual([...ctx.getImageData(35, 105, 1, 1).data], [51, 102, 204, 255]);
+    }
   }
   assert.ok(!JSON.stringify(opened.structuredContent).includes("/api/source"));
   const now = Date.now;

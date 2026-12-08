@@ -123,11 +123,18 @@ try {
   await reader.getByRole("textbox", { name: "Add a note" }).fill("Synthetic figure note");
   await reader.getByRole("button", { name: "Save", exact: true }).click();
   await reader.locator("mark").filter({ hasText: fact }).waitFor();
-  const reopened = await call(client, "show_module", { moduleId: readerId });
+  const returningReader = await connect(userToken);
+  const reopened = await call(returningReader, "create_modules", readerArgs);
+  assert.equal(reopened.structuredContent.modules[0].id, readerId);
   const note = reopened.structuredContent.notes.find(n => n.quote === fact);
   assert.equal(note.start, reading._meta.rawText[readerId].indexOf(fact));
   assert.equal(note.messages[0].body, "Synthetic figure note");
   await readerPage.close();
+  const reopenedPage = await browser.newPage();
+  const reopenedFrame = await mountActivity(reopenedPage, app.contents[0].text, readerArgs, reopened, request => returningReader.callTool(request));
+  await reopenedFrame.locator("mark").filter({ hasText: fact }).waitFor();
+  await reopenedFrame.getByRole("button", { name: "Enlarge Figure 1" }).locator("img").evaluate(img => img.decode());
+  await reopenedPage.close();
 
   const ref = { knowledgeSourceId, anchor: { type: "pdf", page: 3 }, snippet: fact };
   const summary = { type: "text", content: { rawText: summaryText }, knowledgeSourceRefs: [ref] };

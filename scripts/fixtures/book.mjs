@@ -9,7 +9,8 @@ export function syntheticBook() {
     const heading = page === 198 ? "Chapter 10. Synthetic" : page === 223 ? "Part IV. Synthetic" : "";
     let stream = `BT /F1 12 Tf 20 150 Td (${heading} Physical page ${page}.) Tj ET`;
     if ([197, 200, 219, 223].includes(page)) {
-      stream += "\n0.2 0.4 0.8 rg 30 80 120 40 re f 0 g BT /F1 10 Tf 40 94 Td (Vector label) Tj ET";
+      if (page === 200) stream += "\nq 120 0 0 40 30 80 cm BI /W 1 /H 1 /CS /RGB /BPC 8 /F /AHx ID FF0000> EI Q";
+      stream += "\n0.2 0.4 0.8 rg 30 80 60 40 re f 0 g BT /F1 10 Tf 40 94 Td (Vector label) Tj ET";
       stream += `\nBT /F1 9 Tf 15 60 Td (Figure ${page}. Synthetic diagram.) Tj 0 -22 Td (Following passage.) Tj ET`;
     }
     put(`<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]/Contents ${objects.length+2} 0 R/Resources<</Font<</F1 3 0 R>>>>>>`);
