@@ -611,7 +611,7 @@ test("a whole saved article retains Unicode Markdown and late repeated-passage n
   const { connect } = await learner(t, access, await buildWidget());
   const call = await connect();
   const created = await call.client.callTool({ name: "create_modules", arguments: { modules: [{ type: "text", content: { knowledgeSourceId: sourceId } }] } });
-  assert.equal(created.structuredContent.modules[0].content.rawText, text);
+  assert.equal(created._meta.rawText[created.structuredContent.modules[0].id], text);
   assert.ok(!created.content[0].text.includes("Final prism observation"));
   t.diagnostic(`article ${Buffer.byteLength(text)} bytes, MCP result ${Buffer.byteLength(JSON.stringify(created))} bytes`);
   const moduleId = created.structuredContent.modules[0].id;
@@ -626,7 +626,9 @@ test("a whole saved article retains Unicode Markdown and late repeated-passage n
   const article = reader.locator("div.markdown");
   await reader.getByText("Final prism observation", {exact:true}).waitFor();
   await article.focus();
-  await article.locator("p").filter({hasText:"Study it."}).last().evaluate(paragraph => {
+  const repeated = article.locator("p").filter({hasText:"Study it."}).last();
+  await repeated.scrollIntoViewIfNeeded();
+  await repeated.evaluate(paragraph => {
     const range = document.createRange();
     range.selectNodeContents(paragraph);
     getSelection().removeAllRanges();
@@ -719,7 +721,7 @@ test("citations show only owned PDF text and preserve multiple same-page referen
   const own = await learner(t, createSourceAccess(userId,"test","https://example.test",storage));
   const {client} = await own.connect();
   const whole = await client.callTool({name:"create_modules",arguments:{modules:[{type:"text",content:{knowledgeSourceId:sourceId}}]}});
-  assert.deepEqual(whole.structuredContent.modules[0].content.rawText.split("\n\n").map(page => page.trim()), pages);
+  assert.deepEqual(whole._meta.rawText[whole.structuredContent.modules[0].id].split("\n\n").map(page => page.trim()), pages);
   const refs = [
     {knowledgeSourceId:sourceId, anchor:{type:"pdf",page:2},snippet:"Exact stored passage."},
     {knowledgeSourceId:sourceId, anchor:{type:"pdf",page:2},snippet:"Another exact passage."},

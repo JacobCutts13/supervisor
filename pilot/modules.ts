@@ -159,7 +159,7 @@ export async function result(
   const notesMs = performance.now() - notesStarted;
   const snapshot = {
     ...(notes && { notes }),
-    modules: modules.map((m) => present(m, attempts)),
+    modules: modules.map((m) => referenceSavedText(present(m, attempts))),
     continuedModuleIds:
       library?.batches.flatMap((b) => continuedModules(b, attempts)) ?? [],
   };
@@ -194,6 +194,7 @@ export async function result(
   return {
     _meta: {
       ...(access?.attemptEvents && modules.some(m => m.type === "freeText") && { attemptEvents: access.attemptEvents(modules.filter(m => m.type === "freeText").map(m => m.id)) }),
+      rawText: Object.fromEntries(modules.filter(m => m.type === "text").map(m => [m.id, m.content.rawText])),
       timings: { notesMs, citationsMs: performance.now() - citationsStarted },
       grading: Object.fromEntries(modules.filter(m => m.type === "multipleChoice").map(m => [m.id, m.type === "multipleChoice" ? { correctIndices: m.content.correctIndices, rationale: m.content.rationale } : undefined])),
       evidencePreviews,
@@ -201,7 +202,7 @@ export async function result(
       ...(access?.noteWidgetKey && { noteWidgetKey: access.noteWidgetKey }),
     },
     structuredContent: snapshot,
-    content: [{ type: "text" as const, text: JSON.stringify({ ...snapshot, modules: snapshot.modules.map(referenceSavedText) }) }],
+    content: [{ type: "text" as const, text: JSON.stringify(snapshot) }],
   };
 }
 
@@ -351,7 +352,7 @@ export async function answerModule(
   const timings = { correlationId: attemptId, loadMs: 0, saveMs: 0 };
   const replyFor = async (module: Module, session: Session) => {
     const response = advance
-      ? { content: [{ type: "text" as const, text: "Answer saved." }], structuredContent: { modules: [present(module, session.modules?.attempts ?? [])] }, _meta: { timings: { notesMs: 0, citationsMs: 0 } } }
+      ? { content: [{ type: "text" as const, text: "Answer saved." }], structuredContent: { modules: [referenceSavedText(present(module, session.modules?.attempts ?? []))] }, _meta: { timings: { notesMs: 0, citationsMs: 0 } } }
       : await result([module], session, access);
     const batch = session.modules?.batches.find(b => b.modules.some(m => m.id === module.id));
     const assessmentModuleIds = batch?.modules.filter(m => m.type === "freeText").map(m => m.id) ?? [];
