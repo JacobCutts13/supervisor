@@ -144,7 +144,7 @@ test('production upload uses shared controls and retains actionable validation',
   const html = (await buildWidget()).replace('<main aria-live=', '<main data-upload="true" aria-live=');
   const frame = await mountActivity(page, html, {}, { content: [], structuredContent: { uploadUrl: 'https://upload.test/source', knowledgeSourceId: 'synthetic-source' } }, async () => result, undefined, { theme: 'light' });
   const choose = frame.getByRole('button', { name: 'Choose PDF' });
-  await frame.getByText('Choose a PDF to begin.').waitFor();
+  await frame.locator('button:enabled').waitFor();
   assert.equal(await choose.isEnabled(), true);
   assert.equal(await choose.evaluate(el => el.classList.contains('ui-button')), true);
   await frame.locator('input[type=file]').setInputFiles({ name: 'empty.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(0) });
@@ -182,9 +182,28 @@ for (const width of [360, 640]) for (const theme of ['light', 'dark']) test(`upl
   const html = (await buildWidget()).replace('<main aria-live=', '<main data-upload="true" aria-live=');
   const frame = await mountActivity(page, html, {}, { content: [], structuredContent: { uploadUrl: 'https://upload.test/source', knowledgeSourceId: 'synthetic-source' } }, async () => result, async message => { messages.push(message); return {}; }, { theme });
   const choose = frame.getByRole('button', { name: 'Choose PDF' });
-  await frame.getByText('Choose a PDF to begin.').waitFor();
+  await frame.locator('button:enabled').waitFor();
   // Real browser filechooser event; Playwright supplies bytes, not an OS picker interaction.
-  const chooser = page.waitForEvent('filechooser'); await choose.click();
+  const card = frame.locator('section');
+  const bounds = await card.boundingBox();
+  const drag = await card.evaluateHandle(() => {
+    const data = new DataTransfer();
+    data.items.add(new File(['pdf'], 'chapter.pdf'));
+    return data;
+  });
+  const cue = () => card.evaluate(el => getComputedStyle(el, '::after').content);
+  if (evidence) await frame.locator('main').screenshot({ path: `${evidence}/idle-${width}-${theme}.png` });
+  await card.dispatchEvent('dragenter', { dataTransfer: drag });
+  await choose.dispatchEvent('dragenter', { dataTransfer: drag });
+  await card.dispatchEvent('dragleave', { dataTransfer: drag });
+  assert.match(await cue(), /Release to upload PDF/);
+  assert.deepEqual(await card.boundingBox(), bounds);
+  if (evidence) await frame.locator('main').screenshot({ path: `${evidence}/drag-${width}-${theme}.png` });
+  await choose.dispatchEvent('dragleave', { dataTransfer: drag });
+  assert.equal(await cue(), 'none');
+  const chooser = page.waitForEvent('filechooser');
+  await choose.focus();
+  await choose.press('Enter');
   await (await chooser).setFiles({ name: 'synthetic.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-synthetic') });
   await frame.getByText('Uploading and checking PDF…').waitFor();
   assert.equal(await choose.isDisabled(), true);
@@ -194,6 +213,8 @@ for (const width of [360, 640]) for (const theme of ['light', 'dark']) test(`upl
   await frame.getByText(/Synthetic server failure/).waitFor();
   assert.equal(await choose.isEnabled(), true);
   assert.equal(messages.length, 0);
+  await card.dispatchEvent('dragenter', { dataTransfer: drag });
+  assert.match(await cue(), /Release to upload PDF/);
   // Synthetic DataTransfer exercises the DOM drop path, not native OS drag-and-drop.
   await frame.locator('section').evaluate(el => {
     const dataTransfer = new DataTransfer();
@@ -203,12 +224,13 @@ for (const width of [360, 640]) for (const theme of ['light', 'dark']) test(`upl
   });
   await frame.getByText('Uploading and checking PDF…').waitFor();
   await started;
+  assert.equal(await cue(), 'none');
   assert.equal(posts, 2, 'duplicate drop while pending does not start another upload');
   finish();
   await frame.getByText(/If it appears in the composer, press Send/).waitFor();
   assert.equal(messages.length, 1);
   assert.equal(await choose.isVisible(), false);
-  if (evidence) await page.screenshot({ path: `${evidence}/upload-${width}-${theme}-saved.png` });
+  if (evidence) await frame.locator('main').screenshot({ path: `${evidence}/upload-${width}-${theme}-saved.png` });
 });
 
 for (const theme of ['light', 'dark']) test(`grading retains feedback without learner retry ${theme}`, async t => {

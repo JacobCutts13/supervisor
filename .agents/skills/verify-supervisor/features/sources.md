@@ -6,9 +6,11 @@ Upload and reopen a PDF.
 
 ## How to get to it (user POV)
 
-Ask Claude to teach from a PDF, choose a chapter in the upload card, and wait for the continuation request in chat. Hosts without MCP Apps can use the browser upload link.
+Ask Claude to teach from a PDF, drop a text-based PDF onto the upload card or activate Choose PDF, and wait for the continuation request in chat. Hosts without MCP Apps can use the browser upload link.
 
 ## Driving it with the harness
+
+Run `node --test --test-name-pattern="upload picker" scripts/ui-rendered.test.mjs` to check the drop cue, keyboard picker, retry and chat request at 360 and 640 pixels in both themes.
 
 Run `npm run test:mvp`. The downloaded original must match the uploaded bytes, and a reference after a blank page must still open page 3.
 
