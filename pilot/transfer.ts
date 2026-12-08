@@ -147,7 +147,7 @@ export async function transfer(
       digest: f.digest.value,
     });
     if (f.size > 2 * 1024 * 1024) {
-      const limits = { pathname: stagingPath(userId, id), validUntil: Date.now() + 30 * 60_000, maximumSizeInBytes: f.size, allowedContentTypes: ["application/octet-stream"] };
+      const limits = { pathname: stagingPath(userId, id), validUntil: Date.now() + 30 * 60_000, maximumSizeInBytes: f.size, allowedContentTypes: ["application/pdf", "application/octet-stream"] };
       const token = await issueSignedToken({ ...limits, operations: ["put"] });
       url = (await presignUrl(token, { ...limits, operation: "put", access: "private", ttlDays: 1, addRandomSuffix: false, allowOverwrite: true })).presignedUrl;
     }
