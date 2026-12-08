@@ -5,6 +5,7 @@ export type PdfBlock = {
   end: number;
   kind: "p" | "h3" | "li" | "pre" | "row";
   indent: number;
+  lineBreaks?: number;
   cells?: number[];
   spaces?: [number, number][];
 };
@@ -47,6 +48,12 @@ export function pageLayout(content: TextContent, source: string): PdfBlock[] {
         prior.cells.push(start);
         prior.columns.push(x);
       }
+      if (mono && prior.mono) {
+        const advance = item.width / Math.max(1, Array.from(item.str).length);
+        const spacesBetween = Math.round((x - prior.right) / advance);
+        if (Number.isFinite(spacesBetween) && spacesBetween > 1)
+          prior.spaces.push([start - 1, Math.min(512, spacesBetween - 1)]);
+      }
       prior.spaces.push(...spaces);
       prior.end = offset;
       prior.right = x + item.width;
@@ -72,20 +79,21 @@ export function pageLayout(content: TextContent, source: string): PdfBlock[] {
   const body = sizes[Math.floor(sizes.length / 2)];
   const left = Math.min(...lines.map((l) => l.x));
   const blocks: PdfBlock[] = [];
+  let grid: number[] | undefined;
   for (const [i, line] of lines.entries()) {
     const before = lines[i - 1];
     const previous = blocks.at(-1);
-    const aligned = (other: typeof line | undefined) =>
-      other &&
-      other.columns.length === line.columns.length &&
-      line.columns.every((x, j) => Math.abs(x - other.columns[j]) < line.size);
-    if (
-      !line.mono &&
-      line.cells.length &&
-      !aligned(before) &&
-      !aligned(lines[i + 1])
-    )
-      return [];
+    if (!line.mono && line.cells.length) {
+      grid ??= line.columns;
+      if (
+        line.columns.length !== grid.length ||
+        !grid.every((x, j) => Math.abs(x - line.columns[j]) < line.size) ||
+        (!before?.cells.length && !lines[i + 1]?.cells.length)
+      )
+        return [];
+    } else {
+      grid = undefined;
+    }
     const marker = /^([•▪◦‣]|[-*]|\d+[.)])\s/u.test(
       source.slice(line.start, line.end),
     );
@@ -122,6 +130,13 @@ export function pageLayout(content: TextContent, source: string): PdfBlock[] {
         end: line.end,
         kind,
         indent: Math.max(0, Math.round((line.x - left) / (line.size * 0.6))),
+        ...(line.mono &&
+          before?.mono && {
+            lineBreaks: Math.max(
+              1,
+              Math.min(32, Math.round(gap / (line.size * 1.2))),
+            ),
+          }),
         ...(line.spaces.length && { spaces: line.spaces }),
         ...(line.cells.length && { cells: line.cells }),
       });
@@ -166,7 +181,7 @@ export function renderPdf(
       const pre =
         previous?.tagName === "PRE" ? previous : document.createElement("pre");
       if (pre !== previous) root.append(pre);
-      else pre.append("\n");
+      else pre.append("\n".repeat(block.lineBreaks ?? 1));
       pre.append(" ".repeat(Math.min(100, block.indent)));
       let start = block.start;
       for (const [at, extra] of block.spaces ?? []) {
