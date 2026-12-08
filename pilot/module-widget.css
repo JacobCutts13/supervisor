@@ -237,4 +237,4 @@ button.pdf-figure { display: block; width: 100%; padding: 0; margin: 1em 0 .35em
 .pdf-figure-dialog { box-sizing: border-box; max-width: 98vw; max-height: 96vh; padding: .5rem; overflow: auto; }
 .pdf-figure-dialog::backdrop { background: #0009; }
 .pdf-figure-dialog button { position: sticky; top: 0; left: 0; width: auto; background: Canvas; color: CanvasText; }
-.pdf-figure-dialog img { display: block; width: auto; max-width: none; }
+.pdf-figure-dialog canvas { display: block; width: auto; max-width: none; }

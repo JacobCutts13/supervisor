@@ -139,7 +139,18 @@ export function mountModules(
       return;
     }
     const positions = markdown(el, source, field !== "text");
-    if (field === "text") insertFigures(el, positions, figures.get(moduleId) ?? []);
+    if (field === "text") insertFigures(el, positions, figures.get(moduleId) ?? [], async figure => {
+      const module = modules.find(m => m.id === moduleId);
+      if (module?.type !== "text" || !module.content.knowledgeSourceId) throw Error("Source unavailable");
+      const response = await app.callServerTool({ name: "read_knowledge_source", arguments: {
+        knowledgeSourceId: module.content.knowledgeSourceId, anchor: { type: "pdf", page: figure.page },
+      } });
+      const links = response._meta?.figures;
+      const fresh = Array.isArray(links) && links.find(f => f.page === figure.page && f.pageOffset === figure.pageOffset);
+      if (!fresh || typeof fresh.url !== "string" || new URL(fresh.url).origin !== new URL(figure.url).origin)
+        throw Error("Figure unavailable");
+      return fresh.url;
+    });
     if (widgetKey) bindNote(el, moduleId, field, notes, source, positions);
   }
   let receivedResult = false;

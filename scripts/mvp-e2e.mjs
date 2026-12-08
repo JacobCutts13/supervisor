@@ -44,7 +44,7 @@ async function rejected(client, name, args = {}) {
 async function makePdf() {
   const page = await browser.newPage();
   try {
-    await page.setContent('<main style="break-after:page">Calendars</main><main style="break-after:page">&nbsp;</main><main><svg width="220" height="100"><rect x="10" y="15" width="180" height="70" fill="steelblue"/><text x="35" y="50">Calendar cycle</text></svg><div>Figure 1. Calendar cycle.</div><div>' + fact + '</div></main>');
+    await page.setContent('<main style="break-after:page">Calendars</main><main style="break-after:page"><svg width="220" height="100"><path d="M10 10 L180 10 L100 80 Z" fill="steelblue"/></svg></main><main><svg width="220" height="100"><rect x="10" y="15" width="180" height="70" fill="steelblue"/><text x="35" y="50">Calendar cycle</text></svg><div>Figure 1. Calendar cycle.</div><div>' + fact + '</div></main>');
     return await page.pdf();
   } finally {
     await page.close();
@@ -89,15 +89,27 @@ try {
   assert.ok(source.pages[0].text.includes(fact));
   await rejected(other, "read_knowledge_source", { knowledgeSourceId });
 
-  const sourceReader = { type: "text", content: { knowledgeSourceId, anchor: { type: "pdf", page: 3 } } };
+  const sourceReader = { type: "text", content: { knowledgeSourceId, anchor: { type: "pdf", page: 2, endPage: 3 } } };
   const readerArgs = { modules: [sourceReader] };
   const reading = await call(client, "create_modules", readerArgs);
   const readerId = reading.structuredContent.modules[0].id;
-  const figure = reading._meta.figures[readerId][0];
+  const [standalone, figure] = reading._meta.figures[readerId];
+  assert.equal(standalone.label, "Page 2");
   assert.ok(reading._meta.rawText[readerId].startsWith("Figure 1.", figure.offset));
-  assert.equal(reading._meta.figures[readerId].length, 1);
+  assert.equal(reading._meta.figures[readerId].length, 2);
   const readerPage = await browser.newPage({ viewport: { width: 360, height: 800 } });
-  const reader = await mountActivity(readerPage, app.contents[0].text, readerArgs, reading, request => client.callTool(request));
+  // Hold the failed lazy request until the learner has an unsaved note.
+  let release;
+  const pendingImage = new Promise(resolve => { release = resolve; });
+  await readerPage.route(standalone.url, async route => {
+    await pendingImage;
+    await route.fulfill({ status: 403 });
+  });
+  let renewals = 0;
+  const reader = await mountActivity(readerPage, app.contents[0].text, readerArgs, reading, request => {
+    if (request.name === "read_knowledge_source") renewals++;
+    return client.callTool(request);
+  });
   const enlarge = reader.getByRole("button", { name: "Enlarge Figure 1", exact: true });
   await enlarge.locator("img").evaluate(img => img.decode());
   assert.ok(await enlarge.evaluate(el => el.nextSibling.textContent.startsWith("Figure 1.")));
@@ -121,6 +133,21 @@ try {
     el.closest(".markdown").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
   }, fact);
   await reader.getByRole("textbox", { name: "Add a note" }).fill("Synthetic figure note");
+  const editor = reader.getByRole("textbox", { name: "Add a note" });
+  const beforeRefresh = await editor.evaluate(el => { el.dataset.beforeRenewal = "true"; return scrollY; });
+  release();
+  const recovered = reader.getByRole("button", { name: "Enlarge Page 2" }).locator("img");
+  await recovered.evaluate(img => new Promise((resolve, reject) => {
+    if (img.complete && img.naturalWidth) resolve();
+    else {
+      const timeout = setTimeout(() => reject(Error("Page image did not recover")), 30000);
+      img.addEventListener("load", () => { clearTimeout(timeout); resolve(); }, {once:true});
+    }
+  }));
+  assert.equal(renewals, 1);
+  assert.equal(await editor.getAttribute("data-before-renewal"), "true");
+  assert.equal(await editor.inputValue(), "Synthetic figure note");
+  assert.equal(await editor.evaluate(() => scrollY), beforeRefresh);
   await reader.getByRole("button", { name: "Save", exact: true }).click();
   await reader.locator("mark").filter({ hasText: fact }).waitFor();
   const returningReader = await connect(userToken);

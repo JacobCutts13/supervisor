@@ -183,8 +183,8 @@ export async function result(
         if (access && m.type === "text" && m.content.knowledgeSourceId === ref.knowledgeSourceId && "figuresInRange" in source) {
           const first = m.content.anchor?.page ?? 1;
           const last = m.content.anchor ? m.content.anchor.endPage ?? first : source.pageCount!;
-          figures[m.id] = source.figuresInRange(first, last).filter(f => m.content.rawText.startsWith(f.label, f.offset)).map(f => ({
-            offset: f.offset, label: f.label, url: access.figureUrl(ref.knowledgeSourceId, f.page, f.pageOffset),
+          figures[m.id] = (await source.figuresInRange(first, last)).filter(f => f.pageOffset === -1 || m.content.rawText.startsWith(f.label, f.offset)).map(f => ({
+            offset: f.offset, page: f.page, pageOffset: f.pageOffset, label: f.label, url: access.figureUrl(ref.knowledgeSourceId, f.page, f.pageOffset),
           }));
         }
         const text = source.content ?? source.pages.find(p => p.page === page)?.text;

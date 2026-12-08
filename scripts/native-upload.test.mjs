@@ -309,9 +309,11 @@ test("native PDF transfer through discovery, private staging, retry and readback
   assert.equal(opened._meta.rawText[module.id], chapter.map(p => p.text).join("\n\n"));
   assert.ok(opened._meta.evidenceUrls[module.id][0].endsWith("#page=198"));
   const figures = opened._meta.figures[module.id];
-  assert.equal(figures.length, 2);
+  if (!process.env.SUPERVISOR_LOCAL_BOOK)
+    assert.deepEqual(figures.map(f => f.label), ["Figure 200", "Page 201", "Page 202", "Figure 219"]);
+  else assert.deepEqual(figures.filter(f => f.pageOffset >= 0).map(f => f.page), [200,219]);
   for (const f of figures) {
-    assert.ok(opened._meta.rawText[module.id].startsWith(f.label, f.offset));
+    if (f.pageOffset >= 0) assert.ok(opened._meta.rawText[module.id].startsWith(f.label, f.offset));
     const response = await fetch(f.url);
     assert.equal(response.headers.get("Content-Type"), "image/png");
     const png = Buffer.from(await response.arrayBuffer());
@@ -329,6 +331,9 @@ test("native PDF transfer through discovery, private staging, retry and readback
   const now = Date.now;
   try {
     Date.now = () => now() + 61 * 60 * 1000;
+    assert.equal((await fetch(figures[0].url)).status, 403);
+    const refreshed = (await bookRead({anchor:{type:"pdf",page:figures[0].page}})).result._meta.figures[0];
+    assert.equal((await fetch(refreshed.url)).status, 200);
     assert.equal(await put(bytes), 403);
     assert.equal((await rpc("tools/call", retry)).error.code, -32602);
   } finally {

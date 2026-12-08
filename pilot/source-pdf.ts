@@ -123,6 +123,62 @@ export async function extractPages(bytes: Uint8Array) {
   return (await extractPdf(bytes)).pages;
 }
 
+// Inspect only the requested range. Avoid rasterizing pages whose drawing list
+// consists entirely of text and clipping. A small probe distinguishes artwork
+// from pale paragraph backgrounds, page rules and text glyphs.
+export async function artworkPages(bytes: Uint8Array, first: number, last: number, captioned: Set<number>) {
+  const { OPS } = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const bitmap = new Set([OPS.paintImageXObject, OPS.paintInlineImageXObject, OPS.paintImageMaskXObject,
+    OPS.paintImageXObjectRepeat, OPS.paintInlineImageXObjectGroup, OPS.paintImageMaskXObjectRepeat, OPS.paintImageMaskXObjectGroup]);
+  const task = await openPdf(bytes);
+  try {
+    const doc = await task.promise;
+    const found: number[] = [];
+    for (let n = first; n <= last; n++) {
+      if (captioned.has(n)) continue;
+      const page = await doc.getPage(n);
+      try {
+        const ops = await page.getOperatorList();
+        if (ops.fnArray.some(op => bitmap.has(op))) { found.push(n); continue; }
+        if (!ops.fnArray.some((op, i) => op === OPS.shadingFill || (op === OPS.constructPath && ops.argsArray[i][0] !== OPS.endPath))) continue;
+        const base = page.getViewport({ scale: 1 });
+        const viewport = page.getViewport({ scale: 192 / Math.max(base.width, base.height) });
+        const { createCanvas } = await import("@napi-rs/canvas");
+        const canvas = createCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height));
+        await page.render({ canvas: canvas as unknown as HTMLCanvasElement, viewport }).promise;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "white";
+        const content = await page.getTextContent();
+        for (const item of content.items) {
+          if (!("str" in item) || !item.str.trim()) continue;
+          const [a,b,,,x,y] = item.transform;
+          const angle = Math.atan2(b,a);
+          const start = viewport.convertToViewportPoint(x,y);
+          ctx.save();
+          ctx.translate(start[0], start[1]);
+          ctx.rotate(viewport.rotation * Math.PI / 180 - angle);
+          const h = item.height * viewport.scale;
+          ctx.fillRect(-1, -1.2*h-1, item.width*viewport.scale+2, 1.6*h+2);
+          ctx.restore();
+        }
+        const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        let rows = 0;
+        const columns = new Set<number>();
+        for (let y = 0; y < canvas.height; y++) {
+          let ink = false;
+          for (let x = 0; x < canvas.width; x++) {
+            const i = (y * canvas.width + x) * 4;
+            if (Math.min(data[i], data[i + 1], data[i + 2]) < 185) { columns.add(x); ink = true; }
+          }
+          if (ink) rows++;
+        }
+        if (rows >= 4 && columns.size >= 4) found.push(n);
+      } finally { page.cleanup(); }
+    }
+    return found;
+  } finally { await task.destroy(); }
+}
+
 // Render the composed page so PDF text, paths and image layers stay together.
 export async function renderFigure(bytes: Uint8Array, physicalPage: number, offset: number) {
   const task = await openPdf(bytes);
@@ -130,7 +186,7 @@ export async function renderFigure(bytes: Uint8Array, physicalPage: number, offs
     const page = await (await task.promise).getPage(physicalPage);
     const items = (await page.getTextContent()).items.filter((item): item is PdfItem => "str" in item);
     const caption = captions(items).find(figure => figure.offset === offset);
-    if (!caption) throw Error("Missing caption");
+    if (!caption && offset !== -1) throw Error("Missing caption");
     const original = page.getViewport({ scale: 1 });
     const viewport = page.getViewport({ scale: 1800 / Math.max(original.width, original.height) });
     const { createCanvas } = await import("@napi-rs/canvas");
@@ -139,7 +195,7 @@ export async function renderFigure(bytes: Uint8Array, physicalPage: number, offs
     // Only crop a single, upright bitmap immediately above its caption. Keep
     // full page width for overlaid labels and paths, and fall back on ambiguity.
     const coords: ArrayLike<number> | null = page.imageCoordinates;
-    if (coords?.length === 6 && !viewport.rotation && coords[0] === coords[2] && coords[1] === coords[5]) {
+    if (caption && coords?.length === 6 && !viewport.rotation && coords[0] === coords[2] && coords[1] === coords[5]) {
       const captionTop = viewport.convertToViewportPoint(caption.item.transform[4], caption.item.transform[5])[1] - caption.item.height * viewport.scale;
       const imageTop = coords[1] * canvas.height;
       const imageBottom = coords[3] * canvas.height;
