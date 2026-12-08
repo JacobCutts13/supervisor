@@ -43,7 +43,7 @@ test(
       batches: [
         {
           modules: [
-            { id: moduleId, type: "summary", content: { text: "again again" } },
+            { id: moduleId, type: "text", content: { rawText: "again again" } },
           ],
         },
       ],

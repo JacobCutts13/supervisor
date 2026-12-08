@@ -1,3 +1,4 @@
+import { readSavedModule } from "./saved-module.js";
 import { visualizer } from "./visualizer-widget.js";
 import { freeTextWidget, mergeWrittenAttempts } from "./free-text-widget";
 import type { Attempt } from "./modules";
@@ -292,7 +293,7 @@ export function mountModules(
         ...(snapshot.continuedModuleIds as string[]),
       ]);
     if (revision === noteRevision && Array.isArray(snapshot.notes)) notes = snapshot.notes as Note[];
-    modules = (snapshot.modules as PresentedModule[]).map((incoming) => {
+    modules = (snapshot.modules.map(readSavedModule) as PresentedModule[]).map((incoming) => {
       const current = modules.find((m) => m.id === incoming.id);
       if (current?.type === "freeText" && incoming.type === "freeText") {
         incoming.attempts = mergeWrittenAttempts(current.attempts, incoming.attempts);
@@ -403,8 +404,8 @@ export function mountModules(
       card.tabIndex = -1;
       const heading = document.createElement("h2");
       const prompt = document.createElement("span");
-      const reading = module.type === "summary" || module.type === "visualizer";
-      prompt.textContent = module.type === "summary" ? "Summary" : module.type === "visualizer" ? module.content.title : module.content.prompt;
+      const reading = module.type === "text" || module.type === "visualizer";
+      prompt.textContent = module.type === "text" ? "Text" : module.type === "visualizer" ? module.content.title : module.content.prompt;
       heading.append(prompt);
       heading.setAttribute("aria-label", prompt.textContent);
       let citationPassage: HTMLElement = prompt;
@@ -446,7 +447,7 @@ export function mountModules(
         }
         const paragraph = document.createElement("div");
         const text = document.createElement("div");
-        text.textContent = module.type === "summary" ? module.content.text : module.content.description;
+        text.textContent = module.type === "text" ? module.content.rawText : module.content.description;
         paragraph.append(text);
         card.append(paragraph);
         citationPassage = text;

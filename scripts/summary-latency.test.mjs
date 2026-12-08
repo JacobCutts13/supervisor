@@ -8,9 +8,9 @@ for (const fault of [null, 'failed', 'lost']) test(`summary reveals before ackno
   const browser = await chromium.launch(); t.after(() => browser.close());
   const page = await browser.newPage({reducedMotion:'reduce'}); page.setDefaultTimeout(5000);
   const modules = [
-    {id:'s1',type:'summary',content:{text:'First summary'}},
+    {id:'s1',type:'text',content:{rawText:'First summary'}},
     {id:'q',type:'multipleChoice',content:{prompt:'Question?',choices:['A','B']}},
-    {id:'s2',type:'summary',content:{text:'Last summary'}},
+    {id:'s2',type:'text',content:{rawText:'Last summary'}},
   ].map(m=>({...m,attempts:[],knowledgeSourceRefs:[]}));
   const continued = []; const calls = []; const messages = [];
   let release; const gate = new Promise(r=>release=r); let first = true;
@@ -31,7 +31,7 @@ for (const fault of [null, 'failed', 'lost']) test(`summary reveals before ackno
     }
     if (!continued.includes(args.moduleId)) continued.push(args.moduleId);
     const module = modules.find(m => m.id === args.moduleId);
-    if (module.type === 'summary') module.attempts = [{id:args.attemptId,choiceIndices:[]}];
+    if (module.type === 'text') module.attempts = [{id:args.attemptId,choiceIndices:[]}];
     return {content:[],structuredContent:{modules:[module]}};
   };
   const frame = await mountActivity(page,await buildWidget(),{},snapshot(),forward, message=>{messages.push(message);return {};});
@@ -73,7 +73,7 @@ for (const fault of [null, 'failed', 'lost']) test(`summary reveals before ackno
 for (const reduced of [false,true]) test(`local grade reveals after ${reduced ? 0 : 150}ms of browser time`, async t => {
   const browser = await chromium.launch(); t.after(()=>browser.close());
   const page = await browser.newPage({reducedMotion:reduced?'reduce':'no-preference'});
-  const modules = [{id:'q',type:'multipleChoice',content:{prompt:'Timed question',choices:['A','B']},attempts:[],knowledgeSourceRefs:[]},{id:'next',type:'summary',content:{text:'Timed next'},attempts:[],knowledgeSourceRefs:[]}];
+  const modules = [{id:'q',type:'multipleChoice',content:{prompt:'Timed question',choices:['A','B']},attempts:[],knowledgeSourceRefs:[]},{id:'next',type:'text',content:{rawText:'Timed next'},attempts:[],knowledgeSourceRefs:[]}];
   const frame = await mountActivity(page,await buildWidget(),{}, {content:[],structuredContent:{modules},_meta:{noteWidgetKey:'a'.repeat(64),grading:{q:{correctIndices:[0],rationale:'Timed feedback'}}}}, ()=>new Promise(()=>{}));
   await frame.getByRole('button',{name:'A',exact:true}).waitFor();
   // Use a fixed future virtual instant, independent of host/browser scheduling delay.

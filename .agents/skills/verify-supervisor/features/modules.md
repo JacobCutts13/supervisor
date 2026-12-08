@@ -2,7 +2,7 @@
 
 ## How to get to it (user POV)
 
-Ask for study modules. A new batch reveals its first module only. Choose **Continue** after a summary. Checking a question saves and shows its grade, then advances automatically after a brief reading pause. Already-loaded cards reveal locally while ordered writes save progress in the background. Failed saves retain visible cards and expose an explicit retry. Earlier cards retain their feedback, sources and notes. Reopen study in a fresh chat to restore the reveal position and saved feedback.
+Ask for study modules. A new batch reveals its first module only. Choose **Continue** after a text module. Checking a question saves and shows its grade, then advances automatically after a brief reading pause. Already-loaded cards reveal locally while ordered writes save progress in the background. Failed saves retain visible cards and expose an explicit retry. Earlier cards retain their feedback, sources and notes. Reopen study in a fresh chat to restore the reveal position and saved feedback.
 
 Written answers and follow-ups show “Write your answer…” inside the empty field. Screen readers identify the field as “Your answer” or “Your follow-up response” while typing.
 
@@ -10,7 +10,7 @@ Completing the final module requests another batch only once. If the host refuse
 
 ## Driving it with the harness
 
-Run `npm test` with Chromium installed. With disposable PostgreSQL, apply `sql/search-knowledge.sql` and `sql/notes.sql`, then set `SUPERVISOR_SEARCH_TEST_URL` for the full run. Browser tests drive summary → lost Continue response → retry → incorrect answer → lost answer response → same-ID retry → host result delivery → next question → automatic final advance. Assert one reveal, no duplicate attempt, one host message, retained sources and earlier feedback. Server tests force concurrent writes and verify both grades survive, summary and question attempts persist independently.
+Run `npm test` with Chromium installed. With disposable PostgreSQL, apply `sql/search-knowledge.sql` and `sql/notes.sql`, then set `SUPERVISOR_SEARCH_TEST_URL` for the full run. Browser tests drive text module → lost Continue response → retry → incorrect answer → lost answer response → same-ID retry → host result delivery → next question → automatic final advance. Assert one reveal, no duplicate attempt, one host message, retained sources and earlier feedback. Server tests force concurrent writes and verify both grades survive, text module and question attempts persist independently.
 
 The theme test exercises 360/640 px, keyboard radio changes and Enter submission, live host themes, OS fallback and long choices. The progression test uses reduced motion. Note tests exercise mouse selection, keyboard selection across emphasis, pre-existing raw-text offsets on the second repeated phrase, overlapping notes, fresh MCP sessions, replies and ownership against PostgreSQL.
 
@@ -20,7 +20,7 @@ Markdown supports headings, paragraphs, emphasis, strong text, lists, blockquote
 
 Run `npm run test:mvp` and `npm run test:pilot` only with the matching ignored `.invite-signing-key`; the deployed revision must match before calling their results evidence for a branch. Native Claude acceptance must separately verify host scrolling/resizing and upload-to-first-module. Never seed a personal learner account for verification.
 
-PR24 owns the upload app and its single finalized-source handoff. This renderer consumes the resulting `create_modules` response directly without another upload or practice action. PR27 owns citation UI: attach `citations(...)` as a sibling after `div.markdown` for a summary or after the prompt heading for a question, outside note-bound content. Do not force the summary block to `display:inline`. Preserve `knowledgeSourceRefs` and the evidence metadata maps unchanged.
+PR24 owns the upload app and its single finalized-source handoff. This renderer consumes the resulting `create_modules` response directly without another upload or practice action. PR27 owns citation UI: attach `citations(...)` as a sibling after `div.markdown` for a text module or after the prompt heading for a question, outside note-bound content. Do not force the text module block to `display:inline`. Preserve `knowledgeSourceRefs` and the evidence metadata maps unchanged.
 
 ## Resume compatibility
 
@@ -28,7 +28,7 @@ create_modules delivers the whole batch, grading metadata, notes and citations. 
 
 ## Module source citations
 
-At the end of the summary or question prompt, click, tap, Enter or Space on a numbered source marker to open its preview. Hover and focus alone never open it. Tab reaches **Open original** and **Close**; Escape closes and returns focus. The preview shows the document title, physical page and up to 1,200 characters taken directly from that stored PDF page. A validated stored snippet locates the excerpt when present; module prose is never used as evidence. Blank excerpts and inaccessible sources have explicit unavailable states. Original-link failures stay in the preview. Multiple references, including references to the same page, remain separate markers.
+At the end of the text module or question prompt, click, tap, Enter or Space on a numbered source marker to open its preview. Hover and focus alone never open it. Tab reaches **Open original** and **Close**; Escape closes and returns focus. The preview shows the document title, physical page and up to 1,200 characters taken directly from that stored PDF page. A validated stored snippet locates the excerpt when present; module prose is never used as evidence. Blank excerpts and inaccessible sources have explicit unavailable states. Original-link failures stay in the preview. Multiple references, including references to the same page, remain separate markers.
 
 `npm test` covers owned PDF provenance, duplicate-page references, stale foreign source IDs, deleted sources, widget-only signed links, keyboard focus/Tab/Escape, hover/focus nonactivation versus explicit previews, touch targets, 360/640 px, host theme changes, resized host frames, missing excerpts and failed link opening. With disposable PostgreSQL, the repeated-passage note test verifies offsets 10–19, copied quote, mouse/keyboard highlight reopening, unread replies and a fresh MCP session with citation controls present. `npm run test:mvp` additionally downloads the signed original and checks page 3 and the original PDF bytes; it requires the deployment signing key and a deployed revision containing these changes.
 
@@ -56,7 +56,7 @@ Run `node --test scripts/answer-latency.test.mjs` for gated persistence, rapid a
 
 Each question module displays its prompt as a heading and shows progress across all questions in the batch. The diagram’s top-right arrow button toggles fullscreen when the host supports it. The pencil beside a learner note opens the editor. Run `scripts/lesson-scroll.test.mjs` with Node’s test runner to check card spacing and track both iframe and host scroll through Continue, note edits and save acknowledgements.
 
-Summary Continue reveals immediately, with no tool round trip on the reveal path. Completion acknowledgements update status in place and never apply response notes or module snapshots. Failed writes hold later writes until retry; final chat generation waits for the ordered saves. `summary-latency.test.mjs` covers gated responses, rapid summary/question/summary sequences, failed/lost saves, retry and host result delivery.
+Text module Continue reveals immediately, with no tool round trip on the reveal path. Completion acknowledgements update status in place and never apply response notes or module snapshots. Failed writes hold later writes until retry; final chat generation waits for the ordered saves. `summary-latency.test.mjs` covers gated responses, rapid text module/question/text module sequences, failed/lost saves, retry and host result delivery.
 
 ## Multiple correct selections
 

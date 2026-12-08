@@ -1,3 +1,4 @@
+import { readSavedModule } from "./saved-module.js";
 import { get, put } from "@vercel/blob";
 import { initial, type Session } from "./state.js";
 import type { Store } from "./server.js";
@@ -16,6 +17,9 @@ export function sessionStore(userId: string): Store {
         return {
           session: JSON.parse(
             await new Response(blob.stream).text(),
+            (key, value: unknown) => key === "modules" && Array.isArray(value)
+              ? value.map(readSavedModule)
+              : value,
           ) as Session,
           etag: blob.blob.etag,
         };

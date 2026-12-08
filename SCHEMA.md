@@ -17,7 +17,7 @@ Fields are required unless marked nullable. Private object storage holds origina
 
 | module.type | content | accepted response |
 |---|---|---|
-| summary | { text: string } | none |
+| text | Exactly one of `{ rawText: string }` or `{ knowledgeSourceId: string }` | none |
 | multipleChoice | { prompt: string, choices: string[], correctIndices: number[], rationale: string } | { choiceIndices: number[] } |
 
 Generated source-based modules need at least one reference. The write operation validates type-specific payloads, at least two choices, and zero-based indices within bounds. These are the two launch types. Notes and flashcards are deferred.

@@ -103,8 +103,8 @@ export async function searchKnowledge(
   const contents = candidates.map((m) => ({
     id: m.id,
     text:
-      m.type === "summary"
-        ? m.content.text
+      m.type === "text"
+        ? m.content.rawText
         : m.type === "visualizer" ? m.content.title + " " + m.content.description
         : m.type === "freeText" ? m.content.prompt : [
             m.content.prompt,

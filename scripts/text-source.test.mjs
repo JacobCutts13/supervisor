@@ -47,10 +47,17 @@ test('agent text preserves Markdown and Unicode, retries and ownership, and reje
   await access.validateRefs([{knowledgeSourceId:first.knowledgeSourceId,snippet:'**Exact**\ttext'}]);
   await assert.rejects(access.validateRefs([{knowledgeSourceId:first.knowledgeSourceId,anchor:{type:'pdf',page:1}}]));
   await assert.rejects(access.validateRefs([{knowledgeSourceId:first.knowledgeSourceId,snippet:'made up'}]));
+  const display = content => client.callTool({name:'create_modules',arguments:{modules:[{type:'text',content}]}});
+  const inline = await display({rawText:content});
+  assert.equal(inline.structuredContent.modules[0].content.rawText, content);
+  const article = await display({knowledgeSourceId:first.knowledgeSourceId});
+  assert.equal(article.structuredContent.modules[0].content.rawText, content);
+  assert.ok((await display({})).isError);
+  assert.ok((await display({rawText:'Ambiguous',knowledgeSourceId:first.knowledgeSourceId})).isError);
   const original = 'Unrelated introduction. '.repeat(100) + 'Cafe\u0301\t  important\r\npassage 🦉.';
   const cited = await access.createText('Long source', original);
   const createModule = () => client.callTool({name:'create_modules',arguments:{modules:[{
-    type:'summary',content:{text:'A short summary.'},
+    type:'text',content:{rawText:'A short summary.'},
     knowledgeSourceRefs:[{knowledgeSourceId:cited.knowledgeSourceId,snippet:'Café important passage 🦉.'}],
   }]}});
   const result = await createModule();

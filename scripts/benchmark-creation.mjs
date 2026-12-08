@@ -31,7 +31,7 @@ const drafts = [
       rationale: "A Service provides a stable address.",
     },
   },
-  { type: "summary", content: { text: content } },
+  { type: "text", content: { rawText: content } },
   {
     type: "visualizer",
     content: {

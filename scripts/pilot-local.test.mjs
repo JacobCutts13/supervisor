@@ -101,7 +101,7 @@ test("pre-existing chapter answers retain replay, stale rejection and completion
   assert.deepEqual(saved().answers, [1]);
   const fresh = await connect();
   await assert.rejects(fresh("answer_question", { ...wrong, choice: 0 }), /Answer no longer applies/);
-  await call("create_modules", { modules: [{ type: "summary", content: { text: "A" }, knowledgeSourceRefs: [{ knowledgeSourceId: randomUUID() }] }] });
+  await call("create_modules", { modules: [{ type: "text", content: { rawText: "A" }, knowledgeSourceRefs: [{ knowledgeSourceId: randomUUID() }] }] });
   assert.deepEqual(saved().deck, deck);
   assert.deepEqual(saved().answers, [1]);
   const done = await fresh("answer_question", { sessionId, step: 1, choice: 0 });
@@ -126,7 +126,7 @@ test("a learner can create a follow-up and their agent can discover the previous
     evidenceUrl: () => "https://example.test/calendar#page=3",
   });
   const call = await connect();
-  const summary = { type: "summary", content: { text: quote }, knowledgeSourceRefs: refs };
+  const summary = { type: "text", content: { rawText: quote }, knowledgeSourceRefs: refs };
   const question = { type: "multipleChoice", knowledgeSourceRefs: refs,
     content: { prompt: "How long is a leap year?", choices: ["365 days", "366 days"], correctIndices: [1], rationale: quote } };
   await assert.rejects(call("create_modules", { modules: [summary, {
@@ -136,7 +136,7 @@ test("a learner can create a follow-up and their agent can discover the previous
 
   const args = { modules: [summary, question] };
   const { modules } = await call("create_modules", args);
-  assert.deepEqual(modules.map(m => m.type), ["summary", "multipleChoice"]);
+  assert.deepEqual(modules.map(m => m.type), ["text", "multipleChoice"]);
   const questionId = modules[1].id;
   assert.deepEqual((await call("create_modules", args)).modules.map(m => m.id), modules.map(m => m.id));
   assert.ok(!("correctIndices" in modules[1].content));
@@ -201,7 +201,7 @@ test("search saved passages and modules across retries and learners", { skip: !p
     ["Cannulas are stocked.", ref],
     ["Review inventory.", ref],
     ["Equipment layout.", {knowledgeSourceId: id, anchor: {type: "pdf", page: 1}}],
-  ].map(([text, reference]) => ({type: "summary", content: {text}, knowledgeSourceRefs: [reference]}));
+  ].map(([text, reference]) => ({type: "text", content: {rawText: text}, knowledgeSourceRefs: [reference]}));
   const created = (await call("create_modules", {modules: drafts})).modules;
 
   // Synthetic title-first baseline: inspect pages only for matching titles.
@@ -277,7 +277,7 @@ test("search saved passages and modules across retries and learners", { skip: !p
     [many.at(-1), 1],
     [many[0], 5, "unrelated ending"],
   ].map(([key, number, snippet], i) => ({
-    type: "summary", content: {text: "Practice item " + i},
+    type: "text", content: {rawText: "Practice item " + i},
     knowledgeSourceRefs: [{knowledgeSourceId: key, anchor: {type: "pdf", page: number}, ...(snippet && {snippet})}],
   }));
   const saved = (await call("create_modules", {modules: seeded})).modules;
@@ -320,7 +320,7 @@ test("Continue reveals one module, survives lost replies and host result deliver
   const call = await connect();
   const { client } = call;
   const refs = [{ knowledgeSourceId: randomUUID(), anchor: { type: "pdf", page: 3 } }];
-  const summary = { type: "summary", content: { text: "# Learn\n\nRead **this chapter** and *reflect*.\n\n- First\n- Second\n\n<script>alert(1)</script>\n\n[Unsafe](javascript:alert%281%29) [Safe](https://example.test)" }, knowledgeSourceRefs: refs };
+  const summary = { type: "text", content: { rawText: "# Learn\n\nRead **this chapter** and *reflect*.\n\n- First\n- Second\n\n<script>alert(1)</script>\n\n[Unsafe](javascript:alert%281%29) [Safe](https://example.test)" }, knowledgeSourceRefs: refs };
   const question = prompt => ({ type: "multipleChoice", content: { prompt, choices: ["A", "B"], correctIndices: [0], rationale: "Saved feedback." }, knowledgeSourceRefs: refs });
   const created = await client.callTool({ name: "create_modules", arguments: { modules: [summary, question("First?"), question("Second?")] } });
   const ids = created.structuredContent.modules.map(m => m.id);
@@ -466,7 +466,7 @@ test("select the second passage, save a note, then reopen the agent reply in a f
   const {connect} = await learner(t, accessFor(userId), html);
   const {client} = await connect();
   const created = await client.callTool({name:"create_modules", arguments:{modules:[
-    {type:"summary",content:{text:"Study it. Study it."},knowledgeSourceRefs:[{knowledgeSourceId:randomUUID()}]},
+    {type:"text",content:{rawText:"Study it. Study it."},knowledgeSourceRefs:[{knowledgeSourceId:randomUUID()}]},
   ]}});
   const moduleId = created.structuredContent.modules[0].id;
   const browser = await chromium.launch({ timeout: 15000 });
@@ -600,7 +600,7 @@ test("legacy Markdown notes retain raw offsets across emphasis and repeated phra
   const { connect } = await learner(t, access, await buildWidget());
   const call = await connect();
   const text = "# Heading\n\nStudy **it**. Study **it**.\n\n- First\n- Second";
-  const created = await call.client.callTool({ name: "create_modules", arguments: { modules: [{ type: "summary", content: { text }, knowledgeSourceRefs: [{ knowledgeSourceId: randomUUID() }] }] } });
+  const created = await call.client.callTool({ name: "create_modules", arguments: { modules: [{ type: "text", content: { rawText: text }, knowledgeSourceRefs: [{ knowledgeSourceId: randomUUID() }] }] } });
   const moduleId = created.structuredContent.modules[0].id;
   const start = text.lastIndexOf("Study"), end = start + "Study **it**.".length;
   const noteId = randomUUID();
@@ -651,7 +651,7 @@ test("unsupported, refused and uncertain final requests retain completion withou
   for (const mode of ["unsupported", "refused", "uncertain"]) {
     let messages = 0;
     const receive = mode === "unsupported" ? undefined : () => { messages++; if (mode === "uncertain") throw Error("Lost host response"); return { isError: true }; };
-    const created = await client.callTool({ name: "create_modules", arguments: { modules: [{ type: "summary", content: { text: mode }, knowledgeSourceRefs: [{ knowledgeSourceId: randomUUID() }] }] } });
+    const created = await client.callTool({ name: "create_modules", arguments: { modules: [{ type: "text", content: { rawText: mode }, knowledgeSourceRefs: [{ knowledgeSourceId: randomUUID() }] }] } });
     const page = await browser.newPage();
     const frame = await mountActivity(page, html, {}, created, request => client.callTool(request), receive);
     await frame.getByRole("button", { name: "Continue →", exact: true }).click();
@@ -691,7 +691,7 @@ test("citations show only owned PDF text and preserve multiple same-page referen
     {knowledgeSourceId:sourceId, anchor:{type:"pdf",page:2},snippet:"Another exact passage."},
   ];
   const result = await client.callTool({name:"create_modules",arguments:{modules:[
-    {type:"summary",content:{text:"An authored paraphrase, not source evidence."},knowledgeSourceRefs:refs},
+    {type:"text",content:{rawText:"An authored paraphrase, not source evidence."},knowledgeSourceRefs:refs},
   ]}});
   assert.ok(!result.isError);
   const moduleId = result.structuredContent.modules[0].id;
@@ -723,7 +723,7 @@ test("citation previews support keyboard, touch, resizing, themes and source fai
   const html = await buildWidget();
   const sourceId = randomUUID();
   const refs = Array.from({length:3}, () => ({knowledgeSourceId:sourceId,anchor:{type:"pdf",page:2}}));
-  const module = {id:randomUUID(),type:"summary",content:{text:"Study it. Study it."},knowledgeSourceRefs:refs,attempts:[]};
+  const module = {id:randomUUID(),type:"text",content:{rawText:"Study it. Study it."},knowledgeSourceRefs:refs,attempts:[]};
   const result = {content:[],structuredContent:{modules:[module]},_meta:{
     evidencePreviews:{[module.id]:[{title:"Exact document",page:2,excerpt:"Stored exact text. ".repeat(100)},{title:"Blank page",page:2,excerpt:""},null]},
     evidenceUrls:{[module.id]:["https://example.test/original#page=2","https://example.test/original#page=2",null]},
@@ -739,12 +739,12 @@ test("citation previews support keyboard, touch, resizing, themes and source fai
     const third = frame.getByRole("button",{name:"Source 3",exact:true});
     const dialog = frame.getByRole("dialog");
     await first.waitFor();
-    const passage = frame.getByText(module.content.text,{exact:true});
+    const passage = frame.getByText(module.content.rawText,{exact:true});
     assert.equal(await passage.evaluate(el => {
       const range = document.createRange(); range.selectNodeContents(el);
       const selection = window.getSelection(); selection.removeAllRanges(); selection.addRange(range);
       return selection.toString();
-    }),module.content.text);
+    }),module.content.rawText);
     await first.hover();
     assert.equal(await dialog.count(), 0);
     await first.focus();
@@ -798,7 +798,7 @@ test("citation previews support keyboard, touch, resizing, themes and source fai
     assert.ok(await dialog.getByRole("button",{name:"Open original"}).isDisabled());
     assert.ok(await dialog.getByRole("button",{name:"Close",exact:true}).evaluate(el => document.activeElement === el));
     await dialog.getByRole("button",{name:"Close",exact:true}).tap();
-    assert.equal(await passage.textContent(),module.content.text);
+    assert.equal(await passage.textContent(),module.content.rawText);
     assert.deepEqual(errors,[]);
     await page.close();
   }
@@ -861,7 +861,7 @@ test("HTTP server and Desktop relay remove browsing; summary and question comple
   }
   const knowledgeSourceRefs = [{knowledgeSourceId:randomUUID()}];
   const created = await call("create_modules",{modules:[
-    {type:"summary",content:{text:"Read this"},knowledgeSourceRefs},
+    {type:"text",content:{rawText:"Read this"},knowledgeSourceRefs},
     {type:"multipleChoice",content:{prompt:"Choose",choices:["A","B"],correctIndices:[0],rationale:"A"},knowledgeSourceRefs}
   ]});
   const summary = {moduleId:created.modules[0].id,attemptId:randomUUID(),continue:true,widgetKey};
@@ -880,7 +880,7 @@ test("completion attempts reject skipped modules and permit ordered retries", as
   const widgetKey = 'a'.repeat(64);
   const { connect, saved } = await learner(t, {noteWidgetKey:widgetKey, validateRefs:async()=>{}, evidenceUrl:()=>"https://example.test/source"});
   const call = await connect();
-  const { modules } = await call('create_modules', {modules:['First','Second'].map(text=>({type:'summary',content:{text},knowledgeSourceRefs:[{knowledgeSourceId:randomUUID()}]}))});
+  const { modules } = await call('create_modules', {modules:['First','Second'].map(text=>({type:'text',content:{rawText: text},knowledgeSourceRefs:[{knowledgeSourceId:randomUUID()}]}))});
   const first={moduleId:modules[0].id,attemptId:randomUUID(),continue:true,widgetKey};
   const second={moduleId:modules[1].id,attemptId:randomUUID(),continue:true,widgetKey};
   assert.equal((await call.client.callTool({name:'answer_question',arguments:second})).isError,true);

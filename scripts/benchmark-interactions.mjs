@@ -6,7 +6,7 @@ import os from 'node:os';
 import { buildWidget } from './build-widget.mjs';
 import { mountActivity } from './module-host.mjs';
 
-const summaryMode = process.env.BENCH_MODE === "summary";
+const summaryMode = process.env.BENCH_MODE === "text";
 const dwell = Number(process.env.BENCH_DWELL ?? 150);
 const samples = Number(process.env.BENCH_SAMPLES ?? 30);
 if (!Number.isInteger(samples) || samples < 1) throw new Error('Invalid BENCH_SAMPLES');
@@ -21,8 +21,8 @@ try {
       const run = { latency, sample: i, condition: i === 0 ? 'first-page' : 'warm-browser', requests: [] };
       runs.push(run);
       const question = { id: 'q', type: 'multipleChoice', content: { prompt: 'Synthetic question?', choices: ['A', 'B'] }, knowledgeSourceRefs: [], attempts: [] };
-      const next = { id: 'next', type: 'summary', content: { text: 'Synthetic next module' }, knowledgeSourceRefs: [], attempts: [] };
-      if (summaryMode) { question.type = 'summary'; question.content = {text: 'Synthetic summary'}; }
+      const next = { id: 'next', type: 'text', content: { rawText: 'Synthetic next module' }, knowledgeSourceRefs: [], attempts: [] };
+      if (summaryMode) { question.type = 'text'; question.content = {rawText: 'Synthetic summary'}; }
       const continued = [];
       const snapshot = () => ({ content: [], structuredContent: { modules: [question, next], continuedModuleIds: continued }, _meta: { noteWidgetKey: 'a'.repeat(64), grading: { q: {correctIndices:[0],rationale:'Synthetic grade'} } } });
       try {

@@ -57,9 +57,12 @@ const draft = z.discriminatedUnion("type", [
   }),
   z.object({ type: z.literal("freeText"), content: z.object({ prompt: text(1500), criteria: text(6000).describe("For a simple prediction, one sentence naming the expected outcome and reason is enough.") }), knowledgeSourceRefs: refs }),
   z.object({
-    type: z.literal("summary"),
-    content: z.object({ text: text(6000) }),
-    knowledgeSourceRefs: refs,
+    type: z.literal("text"),
+    content: z.union([
+      z.object({ rawText: z.string().min(1).max(262144).refine(value => Boolean(value.trim())) }).strict(),
+      z.object({ knowledgeSourceId: z.string().uuid() }).strict(),
+    ]).describe("Supply rawText to read and annotate inline prose, or knowledgeSourceId to read a saved source in full."),
+    knowledgeSourceRefs: refs.optional(),
   }),
   z.object({
     type: z.literal("multipleChoice"),
@@ -77,7 +80,9 @@ const draft = z.discriminatedUnion("type", [
     knowledgeSourceRefs: refs,
   }),
 ]);
-type Module = z.infer<typeof draft> & { id: string };
+type Draft = z.infer<typeof draft>;
+type TextModule = { type: "text"; content: { rawText: string; knowledgeSourceId?: string }; knowledgeSourceRefs: z.infer<typeof refs> };
+type Module = (Exclude<Draft, { type: "text" }> | TextModule) & { id: string };
 export type Attempt = {
   id: string;
   moduleId: string;
@@ -100,7 +105,7 @@ function present(module: Module, attempts: Attempt[]) {
   const knowledgeSourceRefs = module.knowledgeSourceRefs;
   if (module.type === "freeText") return { id: module.id, type: module.type, content: module.content, knowledgeSourceRefs, attempts: attempts.filter(a => a.moduleId === module.id) };
   if (module.type === "visualizer") return { ...module, attempts: attempts.filter(a => a.moduleId === module.id) };
-  if (module.type === "summary") {
+  if (module.type === "text") {
     return {
       id: module.id,
       type: module.type,
@@ -245,7 +250,7 @@ export function registerModuleTools(
         destructiveHint: true,
       },
       description:
-        "Saves and displays 1–12 summary, visualizer, multipleChoice or freeText modules in the supplied order. Each module includes at least one source reference. Put scenario context and the actual question in separate prompt paragraphs. Do not embed diagnostic counters or progress labels in the prompt; the widget shows progress. After success, let the card lead. End the turn or give one short next step. Omit skill tables, lesson recaps and repeated questions unless the user asks for them. If the call fails or Supervisor is unreachable, briefly report that creation is unconfirmed.",
+        "Saves and displays 1–12 text, visualizer, multipleChoice or freeText modules in the supplied order. Use text for material to read and annotate. Supply rawText for inline prose or knowledgeSourceId for a whole saved source. Other module types require source references. Put scenario context and the actual question in separate prompt paragraphs. Do not embed diagnostic counters or progress labels in the prompt; the widget shows progress. After success, let the card lead. End the turn or give one short next step. Omit skill tables, lesson recaps and repeated questions unless the user asks for them. If the call fails or Supervisor is unreachable, briefly report that creation is unconfirmed.",
       inputSchema: { modules: z.array(draft).min(1).max(12) },
       _meta: meta,
     },
@@ -260,7 +265,16 @@ export function registerModuleTools(
       );
       if (existing) return result(existing.modules, session, access);
       if (!access) throw Error("Knowledge source storage is unavailable.");
-      const refs = modules.flatMap((module, i) =>
+      const prepared = modules.map(module => {
+        if (module.type !== "text") return module;
+        const references = [...(module.knowledgeSourceRefs ?? [])];
+        if ("knowledgeSourceId" in module.content) {
+          const { knowledgeSourceId } = module.content;
+          if (!references.some(ref => ref.knowledgeSourceId === knowledgeSourceId)) references.push({ knowledgeSourceId });
+        }
+        return { ...module, knowledgeSourceRefs: references };
+      });
+      const refs = prepared.flatMap((module, i) =>
         module.knowledgeSourceRefs.map((ref, j) => ({
           ref,
           path: `modules[${i}].knowledgeSourceRefs[${j}]`,
@@ -282,7 +296,20 @@ export function registerModuleTools(
       }
       const batch = {
         fingerprint,
-        modules: modules.map((m) => ({ ...m, id: randomUUID() })),
+        modules: await Promise.all(prepared.map(async m => {
+          const id = randomUUID();
+          if (m.type !== "text") return { ...m, id };
+          if ("rawText" in m.content) return { ...m, content: m.content, id };
+          const { knowledgeSourceId } = m.content;
+          let source = await validatedPages(knowledgeSourceId);
+          const pages = source.pages.map(page => page.text);
+          while ("nextPage" in source && source.nextPage) {
+            source = await validatedPages(knowledgeSourceId, source.nextPage);
+            pages.push(...source.pages.map(page => page.text));
+          }
+          const rawText = source.content ?? pages.join("\n\n");
+          return { ...m, id, content: { knowledgeSourceId, rawText } };
+        })),
         continuedModuleIds: [],
       };
       const next = {
@@ -342,7 +369,7 @@ export async function answerModule(
     const module = batch?.modules.find((m) => m.id === moduleId);
     if (!library || !batch || !module)
       throw Error("Module unavailable.");
-    if (module.type === "freeText" ? (selected !== undefined || (!advance && !answer)) : answer !== undefined || ((module.type === "summary" || module.type === "visualizer") ? selected !== undefined : !selected?.length))
+    if (module.type === "freeText" ? (selected !== undefined || (!advance && !answer)) : answer !== undefined || ((module.type === "text" || module.type === "visualizer") ? selected !== undefined : !selected?.length))
       throw Error("Choose answers only for question modules.");
     if (module.type === "visualizer" && !advance) throw Error("Use Continue to complete this visualizer.");
     const existing = library.attempts.find((a) => a.id === attemptId);
@@ -397,7 +424,7 @@ export async function answerModule(
       batch.modules.every(
         (m) =>
           m.id === moduleId ||
-          m.type === "summary" ||
+          m.type === "text" ||
           library.attempts.some((a) => a.moduleId === m.id),
       );
     return completed

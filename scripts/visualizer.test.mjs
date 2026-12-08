@@ -48,8 +48,8 @@ for (const width of [360, 640])
       const next = {
         ...module,
         id: "next",
-        type: "summary",
-        content: { text: "Next passage" },
+        type: "text",
+        content: { rawText: "Next passage" },
       };
       const calls = [];
       const frame = await mountActivity(

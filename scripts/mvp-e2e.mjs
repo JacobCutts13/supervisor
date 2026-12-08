@@ -90,7 +90,7 @@ try {
   await rejected(other, "read_knowledge_source", { knowledgeSourceId });
 
   const ref = { knowledgeSourceId, anchor: { type: "pdf", page: 3 }, snippet: fact };
-  const summary = { type: "summary", content: { text: summaryText }, knowledgeSourceRefs: [ref] };
+  const summary = { type: "text", content: { rawText: summaryText }, knowledgeSourceRefs: [ref] };
   const question = {
     type: "multipleChoice",
     content: { prompt, choices: ["365", "366"], correctIndices: [1], rationale },
@@ -102,7 +102,7 @@ try {
   const args = { modules: [summary, question] };
   const created = await call(client, "create_modules", args);
   const [savedSummary, savedQuestion] = created.structuredContent.modules;
-  assert.equal(savedSummary.type, "summary");
+  assert.equal(savedSummary.type, "text");
   assert.equal(savedQuestion.type, "multipleChoice");
   assert.ok(!("rationale" in savedQuestion.content));
   assert.ok(!("correctIndices" in savedQuestion.content));
@@ -123,7 +123,7 @@ try {
   await frame.getByText(summaryText, { exact: true }).waitFor();
   await frame.getByRole("button", { name: "Continue →", exact: true }).click();
   await frame.getByText(prompt, { exact: true }).waitFor();
-  assert.equal(await frame.getByRole("heading", { name: "Summary", exact: true }).count(), 1);
+  assert.equal(await frame.getByRole("heading", { name: "Text", exact: true }).count(), 1);
   assert.equal(await frame.getByRole("heading", { name: prompt, exact: true }).count(), 1);
   assert.equal(await frame.getByText(rationale, { exact: false }).count(), 0);
   await frame.getByRole("button", { name: "365", exact: true }).click();
