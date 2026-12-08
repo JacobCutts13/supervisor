@@ -610,7 +610,8 @@ test("a whole saved article retains Unicode Markdown and late repeated-passage n
   });
   const { connect } = await learner(t, access, await buildWidget());
   const call = await connect();
-  const created = await call.client.callTool({ name: "create_modules", arguments: { modules: [{ type: "text", content: { knowledgeSourceId: sourceId } }] } });
+  const request = {name:"create_modules", arguments:{modules:[{type:"text",content:{knowledgeSourceId:sourceId}}]}};
+  const created = await call.client.callTool(request);
   assert.equal(created._meta.rawText[created.structuredContent.modules[0].id], text);
   assert.ok(!created.content[0].text.includes("Final prism observation"));
   t.diagnostic(`article ${Buffer.byteLength(text)} bytes, MCP result ${Buffer.byteLength(JSON.stringify(created))} bytes`);
@@ -642,8 +643,12 @@ test("a whole saved article retains Unicode Markdown and late repeated-passage n
   const noteId = savedNote.id;
   await articlePage.close();
   const fresh = await connect();
-  assert.equal((await fresh("search_knowledge", {query:"occurrence"})).notes[0].id, noteId);
-  const frame = await mountActivity(page, (await fresh.client.readResource({ uri: "ui://supervisor/modules.html" })).contents[0].text, {}, await fresh.client.snapshot({}), params => fresh.client.callTool(params));
+  const [hit] = (await fresh("search_knowledge", {query:"occurrence"})).notes;
+  assert.deepEqual([hit.id, hit.moduleId, hit.quote], [noteId, moduleId, text.slice(start, end)]);
+  const reopened = await fresh.client.callTool(request);
+  assert.equal(reopened.structuredContent.modules[0].id, moduleId);
+  assert.equal(reopened.structuredContent.notes[0].messages[0].body, "Second occurrence");
+  const frame = await mountActivity(page, (await fresh.client.readResource({ uri: "ui://supervisor/modules.html" })).contents[0].text, {}, reopened, params => fresh.client.callTool(params));
   await frame.locator("mark").first().waitFor();
   assert.equal(await frame.locator(".markdown strong").count(), 2);
   assert.equal(await frame.locator(".markdown strong").first().locator("mark").count(), 0);
