@@ -588,7 +588,7 @@ test("select the second passage, save a note, then reopen the agent reply in a f
   assert.ok(await text.evaluate(el => el.ownerDocument.documentElement.scrollWidth <= innerWidth));
 });
 
-test("legacy Markdown notes retain raw offsets across emphasis and repeated phrases", { skip: !process.env.SUPERVISOR_SEARCH_TEST_URL }, async t => {
+test("a whole saved article retains Unicode Markdown and late repeated-passage notes on reopen", { skip: !process.env.SUPERVISOR_SEARCH_TEST_URL }, async t => {
   const previous = process.env.DATABASE_URL;
   process.env.DATABASE_URL = process.env.SUPERVISOR_SEARCH_TEST_URL;
   t.after(() => { if (previous) process.env.DATABASE_URL = previous; else delete process.env.DATABASE_URL; });
@@ -596,28 +596,58 @@ test("legacy Markdown notes retain raw offsets across emphasis and repeated phra
   const { default: postgres } = await import("postgres");
   const sql = postgres(process.env.DATABASE_URL);
   t.after(async () => { await sql`delete from notes where user_id=${userId}`; await sql.end(); });
-  const access = { userId, noteWidgetKey: "b".repeat(64), validateRefs: async () => {}, evidenceUrl: () => "https://example.test/source" };
+  const dir = await mkdtemp(join(process.cwd(), ".pilot-test-"));
+  t.after(() => rm(dir, {recursive:true,force:true}));
+  await build({entryPoints:["pilot/sources.ts"],bundle:true,packages:"external",platform:"node",format:"esm",outdir:dir});
+  const {createSourceAccess} = await import(pathToFileURL(join(dir,"sources.js")));
+  const sourceId = randomUUID();
+  const text = "# Café 🦉\n\nStudy **it**.\n\n" + "La lumière traverse le prisme. ".repeat(480) +
+    "\n\nStudy **it**.\n\n- First\n- Final prism observation";
+  const access = createSourceAccess(userId, "test", "https://example.test", {
+    listIds: async () => [sourceId],
+    getFile: async (owner, id) => owner === userId && id === sourceId
+      ? {file:{title:"Prism",format:"text"},bytes:Buffer.from(text)} : null,
+  });
   const { connect } = await learner(t, access, await buildWidget());
   const call = await connect();
-  const text = "# Heading\n\nStudy **it**. Study **it**.\n\n- First\n- Second";
-  const created = await call.client.callTool({ name: "create_modules", arguments: { modules: [{ type: "text", content: { rawText: text }, knowledgeSourceRefs: [{ knowledgeSourceId: randomUUID() }] }] } });
+  const created = await call.client.callTool({ name: "create_modules", arguments: { modules: [{ type: "text", content: { knowledgeSourceId: sourceId } }] } });
+  assert.equal(created.structuredContent.modules[0].content.rawText, text);
+  assert.ok(!created.content[0].text.includes("Final prism observation"));
+  t.diagnostic(`article ${Buffer.byteLength(text)} bytes, MCP result ${Buffer.byteLength(JSON.stringify(created))} bytes`);
   const moduleId = created.structuredContent.modules[0].id;
   const start = text.lastIndexOf("Study"), end = start + "Study **it**.".length;
-  const noteId = randomUUID();
-  await call("save_note", { widgetKey: access.noteWidgetKey, noteId, passage: { moduleId, field: "text", start, end, quote: text.slice(start, end) }, message: { id: randomUUID(), body: "Legacy second occurrence" } });
   const { chromium } = await import("playwright-core");
   const { mountActivity } = await import("./module-host.mjs");
   const browser = await chromium.launch();
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 360, height: 800 } });
+  const articlePage = await browser.newPage();
+  const reader = await mountActivity(articlePage, (await call.client.readResource({uri:"ui://supervisor/modules.html"})).contents[0].text, {}, created, params => call.client.callTool(params));
+  const article = reader.locator("div.markdown");
+  await reader.getByText("Final prism observation", {exact:true}).waitFor();
+  await article.focus();
+  await article.locator("p").filter({hasText:"Study it."}).last().evaluate(paragraph => {
+    const range = document.createRange();
+    range.selectNodeContents(paragraph);
+    getSelection().removeAllRanges();
+    getSelection().addRange(range);
+  });
+  await article.press("Enter");
+  await reader.getByRole("textbox").fill("Second occurrence");
+  await reader.getByRole("button", {name:/Save/}).click();
+  await reader.locator("mark").first().waitFor();
+  const [savedNote] = (await call.snapshot()).notes;
+  const noteId = savedNote.id;
+  await articlePage.close();
   const fresh = await connect();
+  assert.equal((await fresh("search_knowledge", {query:"occurrence"})).notes[0].id, noteId);
   const frame = await mountActivity(page, (await fresh.client.readResource({ uri: "ui://supervisor/modules.html" })).contents[0].text, {}, await fresh.client.snapshot({}), params => fresh.client.callTool(params));
   await frame.locator("mark").first().waitFor();
   assert.equal(await frame.locator(".markdown strong").count(), 2);
   assert.equal(await frame.locator(".markdown strong").first().locator("mark").count(), 0);
   assert.equal(await frame.locator(".markdown strong").last().locator("mark").textContent(), "it");
   await frame.locator("mark").first().press("Enter");
-  await frame.getByText("You · Legacy second occurrence").waitFor();
+  await frame.getByText("You · Second occurrence").waitFor();
   await frame.getByRole("button", { name: /Cancel/ }).click();
   const passage = frame.locator("div.markdown");
   await passage.focus();
@@ -671,7 +701,9 @@ test("citations show only owned PDF text and preserve multiple same-page referen
   const browser = await chromium.launch();
   t.after(() => browser.close());
   const page = await browser.newPage();
-  await page.setContent('<p style="break-after:page">First page.</p><p>Exact stored passage. Another exact passage.</p>');
+  const pages = ["First page.", "Exact stored passage. Another exact passage.", "Third.", "Fourth.", "Fifth.", "Final page."];
+  await page.setContent(pages.map(text => '<p style="break-after:page">' + text + '</p>').join(""));
+
   const bytes = await page.pdf();
   const userId = randomUUID(), sourceId = randomUUID();
   let available = true;
@@ -686,6 +718,8 @@ test("citations show only owned PDF text and preserve multiple same-page referen
   const {createSourceAccess} = await import(pathToFileURL(join(dir,"sources.js")));
   const own = await learner(t, createSourceAccess(userId,"test","https://example.test",storage));
   const {client} = await own.connect();
+  const whole = await client.callTool({name:"create_modules",arguments:{modules:[{type:"text",content:{knowledgeSourceId:sourceId}}]}});
+  assert.deepEqual(whole.structuredContent.modules[0].content.rawText.split("\n\n").map(page => page.trim()), pages);
   const refs = [
     {knowledgeSourceId:sourceId, anchor:{type:"pdf",page:2},snippet:"Exact stored passage."},
     {knowledgeSourceId:sourceId, anchor:{type:"pdf",page:2},snippet:"Another exact passage."},

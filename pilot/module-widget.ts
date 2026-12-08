@@ -1,4 +1,4 @@
-import { readSavedModule } from "./saved-module.js";
+import { readSavedModule, referenceSavedText } from "./saved-module.js";
 import { visualizer } from "./visualizer-widget.js";
 import { freeTextWidget, mergeWrittenAttempts } from "./free-text-widget";
 import type { Attempt } from "./modules";
@@ -669,7 +669,7 @@ export function mountModules(
                 notices.set(module.id, "Requesting the next modules…");
                 const sent = await messaging.sendMessage(
                   "Completed modules, results, and source references: " +
-                  JSON.stringify(modules) +
+                  JSON.stringify(modules.map(referenceSavedText)) +
                   ". Based on my progress, create fresh modules or suggest a stopping point.",
                 );
                 notices.set(module.id, sent

@@ -1,3 +1,4 @@
+import { referenceSavedText } from "./saved-module.js";
 import { visualizerSteps } from "./visualizer.js";
 import { BlobPreconditionFailedError } from "@vercel/blob";
 import { createHash, randomUUID } from "node:crypto";
@@ -200,7 +201,7 @@ export async function result(
       ...(access?.noteWidgetKey && { noteWidgetKey: access.noteWidgetKey }),
     },
     structuredContent: snapshot,
-    content: [{ type: "text" as const, text: JSON.stringify(snapshot) }],
+    content: [{ type: "text" as const, text: JSON.stringify({ ...snapshot, modules: snapshot.modules.map(referenceSavedText) }) }],
   };
 }
 

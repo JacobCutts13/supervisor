@@ -8,7 +8,7 @@ for (const fault of [null, 'failed', 'lost']) test(`summary reveals before ackno
   const browser = await chromium.launch(); t.after(() => browser.close());
   const page = await browser.newPage({reducedMotion:'reduce'}); page.setDefaultTimeout(5000);
   const modules = [
-    {id:'s1',type:'text',content:{rawText:'First summary'}},
+    {id:'s1',type:'summary',content:{text:'First summary'}},
     {id:'q',type:'multipleChoice',content:{prompt:'Question?',choices:['A','B']}},
     {id:'s2',type:'text',content:{rawText:'Last summary'}},
   ].map(m=>({...m,attempts:[],knowledgeSourceRefs:[]}));
@@ -31,7 +31,7 @@ for (const fault of [null, 'failed', 'lost']) test(`summary reveals before ackno
     }
     if (!continued.includes(args.moduleId)) continued.push(args.moduleId);
     const module = modules.find(m => m.id === args.moduleId);
-    if (module.type === 'text') module.attempts = [{id:args.attemptId,choiceIndices:[]}];
+    if (module.type === 'text' || module.type === 'summary') module.attempts = [{id:args.attemptId,choiceIndices:[]}];
     return {content:[],structuredContent:{modules:[module]}};
   };
   const frame = await mountActivity(page,await buildWidget(),{},snapshot(),forward, message=>{messages.push(message);return {};});
