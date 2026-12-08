@@ -36,7 +36,7 @@ export function createSourceAccess(
       );
     return {
       title: source.file.title,
-      ...(source.file.format === "text" ? { pages: [Buffer.from(source.bytes).toString("utf8")], outline: [] } : await extractPdf(source.bytes)),
+      ...(source.file.format === "text" ? { pages: [Buffer.from(source.bytes).toString("utf8")], outline: [], figures: [] } : await extractPdf(source.bytes)),
       format: source.file.format,
     };
   }
@@ -64,6 +64,13 @@ export function createSourceAccess(
       characters += text.length;
     }
     return {
+      figuresInRange: (first: number, last: number) => {
+        const starts = [0];
+        for (const text of source.pages.slice(first - 1, last)) starts.push(starts.at(-1)! + text.length + 2);
+        return source.figures.filter(f => f.page >= first && f.page <= last).map(f => ({
+          ...f, offset: starts[f.page - first] + f.offset, pageOffset: f.offset,
+        }));
+      },
       title: source.title,
       pageCount: source.pages.length,
       ...(!anchor && startPage === 1 && source.outline.length > 0 && { outline: source.outline }),
@@ -105,6 +112,9 @@ export function createSourceAccess(
     },
     async readPages(id: string, startPage?: number, anchor?: PdfAnchor) {
       return pagesFrom(await read(id), startPage ?? anchor?.page ?? 1, anchor);
+    },
+    figureUrl(id: string, page: number, offset: number) {
+      return sourceLink(origin, key, userId, id, "figure", undefined, { page, offset });
     },
     evidenceUrl(id: string, page?: number) {
       return sourceLink(origin, key, userId, id, "read") + (page ? "#page=" + page : "");
@@ -226,9 +236,11 @@ export function registerSourceTools(
     },
     async ({ knowledgeSourceId, startPage, anchor }) => {
       const source = await access.readPages(knowledgeSourceId, startPage, anchor);
-      return result(source.content !== undefined
-        ? { title: source.title, content: source.content, provenance: source.provenance }
-        : source);
+      if ("figuresInRange" in source) {
+        const { figuresInRange, ...pages } = source;
+        return result(pages);
+      }
+      return result({ title: source.title, content: source.content, provenance: source.provenance });
     },
   );
 }

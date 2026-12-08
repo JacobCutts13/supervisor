@@ -50,7 +50,7 @@ export function createServer(
     registerAppResource(server, resourceUri === modulesUri ? "Modules" : "Legacy modules", resourceUri, {}, async () => ({
       contents: [{
         uri: resourceUri,
-        ...(access?.origin && { _meta: { ui: { csp: { connectDomains: [new URL(access.origin).origin] } } } }),
+        ...(access?.origin && { _meta: { ui: { csp: { resourceDomains: [new URL(access.origin).origin], connectDomains: [new URL(access.origin).origin] } } } }),
         mimeType: RESOURCE_MIME_TYPE,
         text: modulesHtml,
       }],

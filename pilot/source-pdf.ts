@@ -30,26 +30,50 @@ export function quoteOffset(text: string, quote: string): number {
 }
 
 /** Extract only in memory; keep the uploaded bytes as the authoritative source. */
-export async function extractPdf(bytes: Uint8Array) {
+async function openPdf(bytes: Uint8Array) {
   const { getDocument, GlobalWorkerOptions } =
     await import("pdfjs-dist/legacy/build/pdf.mjs");
   // Resolve the worker explicitly so serverless dependency tracing includes it.
   GlobalWorkerOptions.workerSrc = pathToFileURL(
     require.resolve("pdfjs-dist/legacy/build/pdf.worker.mjs"),
   ).href;
-  const task = getDocument({
+  return getDocument({
     data: Uint8Array.from(bytes),
     useWorkerFetch: false,
     useSystemFonts: false,
     useWasm: false,
     verbosity: 0,
   });
+}
+
+type PdfItem = import("pdfjs-dist/types/src/display/api").TextItem;
+function captions(items: PdfItem[]) {
+  const figures = [];
+  let lineStart = true;
+  let length = 0;
+  for (const item of items) {
+    const text = normalizeQuote(item.str);
+    if (text) {
+      if (length) length++;
+      const label = lineStart && /^(?:figure|fig\.)\s+\d+(?:[.–-]\d+)*[a-z]?(?=[.:\s]|$)/i.exec(text);
+      if (label) figures.push({ offset: length, label: label[0], item });
+      length += text.length;
+      lineStart = false;
+    }
+    if (item.hasEOL) lineStart = true;
+  }
+  return figures;
+}
+
+export async function extractPdf(bytes: Uint8Array) {
+  const task = await openPdf(bytes);
   try {
     const doc = await task.promise;
     if (doc.numPages > 800)
       throw Error("Choose a PDF of 800 pages or fewer.");
     let characters = 0;
     const pages: string[] = [];
+    const figures: { page: number; offset: number; label: string }[] = [];
     for (let page = 1; page <= doc.numPages; page++) {
       const pdfPage = await doc.getPage(page);
       const content = await pdfPage.getTextContent();
@@ -62,6 +86,7 @@ export async function extractPdf(bytes: Uint8Array) {
         );
       characters += text.length;
       if (characters > 2_000_000) throw Error("This PDF exceeds two million extracted characters.");
+      for (const { offset, label } of captions(content.items.filter((item): item is PdfItem => "str" in item))) figures.push({ page, offset, label });
       pages.push(text);
       pdfPage.cleanup();
     }
@@ -88,7 +113,7 @@ export async function extractPdf(bytes: Uint8Array) {
     const outlineRanges = headings.filter(h => h.depth === 0 || /^(?:chapter\s+)?\d+[.:\s]/i.test(h.title)).map(({title, page, depth}) => ({
       title, anchor: { type: "pdf" as const, page, endPage: (headings.find(h => h.page > page && h.depth <= depth)?.page ?? pages.length + 1) - 1 },
     }));
-    return { pages, outline: outlineRanges };
+    return { pages, figures, outline: outlineRanges };
   } finally {
     await task.destroy();
   }
@@ -96,4 +121,44 @@ export async function extractPdf(bytes: Uint8Array) {
 
 export async function extractPages(bytes: Uint8Array) {
   return (await extractPdf(bytes)).pages;
+}
+
+// Render the composed page so PDF text, paths and image layers stay together.
+export async function renderFigure(bytes: Uint8Array, physicalPage: number, offset: number) {
+  const task = await openPdf(bytes);
+  try {
+    const page = await (await task.promise).getPage(physicalPage);
+    const items = (await page.getTextContent()).items.filter((item): item is PdfItem => "str" in item);
+    const caption = captions(items).find(figure => figure.offset === offset);
+    if (!caption) throw Error("Missing caption");
+    const original = page.getViewport({ scale: 1 });
+    const viewport = page.getViewport({ scale: 1800 / Math.max(original.width, original.height) });
+    const { createCanvas } = await import("@napi-rs/canvas");
+    const canvas = createCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height));
+    await page.render({ canvas: canvas as unknown as HTMLCanvasElement, viewport, recordImages: true }).promise;
+    // Only crop a single, upright bitmap immediately above its caption. Keep
+    // full page width for overlaid labels and paths, and fall back on ambiguity.
+    const coords: ArrayLike<number> | null = page.imageCoordinates;
+    if (coords?.length === 6 && !viewport.rotation && coords[0] === coords[2] && coords[1] === coords[5]) {
+      const captionTop = viewport.convertToViewportPoint(caption.item.transform[4], caption.item.transform[5])[1] - caption.item.height * viewport.scale;
+      const imageTop = coords[1] * canvas.height;
+      const imageBottom = coords[3] * canvas.height;
+      const preceding = items.slice(0, items.indexOf(caption.item)).filter(item => item.str.trim());
+      const prior = preceding.at(-1);
+      const upper = prior ? viewport.convertToViewportPoint(prior.transform[4], prior.transform[5])[1] + prior.height * viewport.scale * 0.4 : 0;
+      if (imageBottom > imageTop && imageTop >= upper && imageBottom <= captionTop + 2 &&
+          captionTop - imageBottom < canvas.height * 0.07 && (!prior || /[.!?]$/.test(prior.str.trim()))) {
+        const top = Math.max(0, Math.floor(upper));
+        const height = Math.ceil(captionTop) - top;
+        if (height > 0 && top + height <= canvas.height) {
+          const crop = createCanvas(canvas.width, height);
+          crop.getContext("2d").drawImage(canvas, 0, top, canvas.width, height, 0, 0, canvas.width, height);
+          return crop.toBuffer("image/png");
+        }
+      }
+    }
+    return canvas.toBuffer("image/png");
+  } finally {
+    await task.destroy();
+  }
 }

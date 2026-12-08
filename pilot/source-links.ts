@@ -1,11 +1,12 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-export type SourceAction = "upload" | "read" | "stage";
+export type SourceAction = "upload" | "read" | "stage" | "figure";
 export type SourceGrant = {
   userId: string;
   id: string;
   action: SourceAction;
   expires: number;
+  figure?: { page: number; offset: number };
   expected?: { size: number; digest: string };
 };
 
@@ -16,6 +17,7 @@ export function sourceLink(
   id: string,
   action: SourceAction,
   expected?: SourceGrant["expected"],
+  figure?: SourceGrant["figure"],
 ) {
   // Older deployments verify this signed wire key.
   const grant = {
@@ -23,6 +25,7 @@ export function sourceLink(
     id,
     action,
     expected,
+    figure,
     expires: Date.now() + 30 * 60 * 1000,
   };
   const payload = Buffer.from(JSON.stringify(grant)).toString("base64url");
@@ -54,12 +57,12 @@ export function verifySourceGrant(
       typeof userId !== "string" ||
       !/^[a-f0-9]{64}$/.test(userId) ||
       !/^[a-f0-9-]{36}$/.test(data.id) ||
-      !["upload", "read", "stage"].includes(data.action) ||
+      !["upload", "read", "stage", "figure"].includes(data.action) ||
       !Number.isSafeInteger(data.expires) ||
       data.expires <= Date.now()
     )
       return null;
-    return { userId, id: data.id, action: data.action, expires: data.expires, expected: data.expected };
+    return { userId, id: data.id, action: data.action, expires: data.expires, expected: data.expected, figure: data.figure };
   } catch {
     return null;
   }

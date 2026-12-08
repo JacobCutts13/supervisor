@@ -4,7 +4,7 @@ import { accountDeleted } from "./account.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { stageFile } from "./transfer.js";
 import { verifySourceGrant } from "./source-links.js";
-import { maxPdfBytes } from "./source-pdf.js";
+import { maxPdfBytes, renderFigure } from "./source-pdf.js";
 import { sourceStore } from "./source-store.js";
 import { uploadPage } from "./source-upload.js";
 
@@ -53,6 +53,16 @@ export default async function handler(
     return json(403, {
       error: "This link is invalid or expired. Ask Claude to reopen it.",
     });
+  if (grant.action === "figure") {
+    if (req.method !== "GET") return json(405, { error: "Use GET to open the figure." });
+    const source = await sourceStore.getFile(grant.userId, grant.id);
+    if (!source || source.file.format === "text" || !grant.figure) return json(404, { error: "Figure unavailable." });
+    try {
+      const image = await renderFigure(source.bytes, grant.figure.page, grant.figure.offset);
+      res.writeHead(200, { "Content-Type": "image/png" }).end(image);
+    } catch { return json(422, { error: "Could not render this figure." }); }
+    return;
+  }
   if (grant.action === "read") {
     if (req.method !== "GET")
       return json(405, { error: "Use GET to open the source." });

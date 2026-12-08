@@ -1,3 +1,4 @@
+import { insertFigures, type PdfFigure } from "./figure-widget.js";
 import { readSavedModule, referenceSavedText } from "./saved-module.js";
 import { visualizer } from "./visualizer-widget.js";
 import { freeTextWidget, mergeWrittenAttempts } from "./free-text-widget";
@@ -138,9 +139,11 @@ export function mountModules(
       return;
     }
     const positions = markdown(el, source, field !== "text");
+    if (field === "text") insertFigures(el, positions, figures.get(moduleId) ?? []);
     if (widgetKey) bindNote(el, moduleId, field, notes, source, positions);
   }
   let receivedResult = false;
+  const figures = new Map<string, PdfFigure[]>();
   const evidencePreviews = new Map<string, (SourcePreview | null)[]>();
   const evidenceUrls = new Map<string, (string | null)[]>();
   const grants = new Map<string, string>();
@@ -264,6 +267,11 @@ export function mountModules(
     if (meta?.grading && typeof meta.grading === "object") {
       for (const [id, value] of Object.entries(meta.grading)) {
         if (value && typeof value === "object" && "correctIndices" in value && Array.isArray(value.correctIndices) && value.correctIndices.every((index: unknown) => typeof index === "number") && "rationale" in value && typeof value.rationale === "string") grading.set(id, { correctIndices: value.correctIndices, rationale: value.rationale });
+      }
+    }
+    if (meta?.figures && typeof meta.figures === "object") {
+      for (const [id, entries] of Object.entries(meta.figures)) {
+        if (Array.isArray(entries)) figures.set(id, entries.filter(f => f && Number.isSafeInteger(f.offset) && typeof f.label === "string" && typeof f.url === "string" && /^https?:\/\//.test(f.url)));
       }
     }
     const previews = meta?.evidencePreviews;

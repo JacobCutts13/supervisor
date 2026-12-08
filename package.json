@@ -29,6 +29,7 @@
     "@modelcontextprotocol/node": "^2.1.2",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@modelcontextprotocol/server": "^2.4.0",
+    "@napi-rs/canvas": "1.2.1",
     "@vercel/blob": "^2.9.0",
     "jose": "^6.2.19",
     "mdast-util-from-markdown": "^2.1.0",
