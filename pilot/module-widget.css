@@ -295,8 +295,8 @@ main[data-modules] .ui-button.module-continue { display: flex; width: fit-conten
 .update-pointers:has(button:not([hidden])) { max-width: 100%; }
 .update-pointers { inset-inline-start: 8px; }
 .update-pointers button { position: absolute; }
-.update-pointers button:first-child { top: 0; inset-inline-end: 0; }
-.update-pointers button:last-child { bottom: 0; inset-inline-end: 0; }
+.update-pointers button:first-child { top: 0; }
+.update-pointers button:last-child { bottom: 0; }
 .update-pointers button:nth-child(2) { bottom: 0; inset-inline-start: 0; }
 
 .update-viewport { position: fixed; inset: 0; pointer-events: none; visibility: hidden; }
@@ -307,3 +307,6 @@ main[data-modules] .ui-button.module-continue { display: flex; width: fit-conten
 .update-pointers button[hidden] { display: none; }
 .update-pointers button { margin: 0; width: auto; white-space: nowrap; }
 .update-pointers .ui-button-content { gap: 3px; }
+
+.update-pointers button:is(:first-child, :last-child) { left: 50%; transform: translateX(-50%); width: 36px; height: 36px; padding: 0; border-radius: 50%; }
+.update-pointers button:is(:first-child, :last-child) .ui-label { display: none; }
