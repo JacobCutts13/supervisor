@@ -51,9 +51,11 @@ for (const [width, theme, latest] of [[240, 'dark', 'Snapshot edit'], [640, 'lig
     const history = frame.locator('.note-history');
     await history.getByText(incoming.at(-1).body,{exact:true}).waitFor({state:'attached'});
     await history.evaluate(el => { el.scrollTop = 40; });
+    note.messages[0] = {...note.messages[0], body:'Edited question from another client'};
     note.messages.push({id:'latest',author:'agent',body:'Latest observation'});
     await publish();
     await history.getByText('Latest observation',{exact:true}).waitFor({state:'attached'});
+    assert.equal(await history.getByText('Edited question from another client',{exact:true}).count(),1);
     assert.equal(await history.getByText(incoming[0].body,{exact:true}).count(),1);
     assert.equal(await history.evaluate(el => el.scrollTop),40);
     await frame.getByRole('button',{name:'Edit note'}).press('Enter');
