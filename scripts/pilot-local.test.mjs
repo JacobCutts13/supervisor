@@ -328,11 +328,13 @@ test("Continue reveals one module, survives lost replies and host result deliver
   const browser = await chromium.launch();
   t.after(() => browser.close());
   const messages = [];
+  const savedSecondQuestion = Promise.withResolvers();
   let loseContinue = true, loseAnswer = true;
   const forward = async request => {
     const result = await client.callTool(request);
     if (request.arguments.continue && loseContinue) { loseContinue = false; throw Error("Lost saved response"); }
     if (request.arguments.choiceIndices && loseAnswer) { loseAnswer = false; throw Error("Lost saved answer"); }
+    if (request.arguments.continue && request.arguments.moduleId === ids[1]) savedSecondQuestion.resolve();
     return result;
   };
   async function open(result, onMessage = message => { messages.push(message); return {}; }) {
@@ -364,6 +366,7 @@ test("Continue reveals one module, survives lost replies and host result deliver
   assert.equal((await call.snapshot({ moduleId: ids[1] })).modules[0].attempts.length, 1);
   assert.equal(messages.length, 0);
   await frame.getByRole("button", { name: "Continue →", exact: true }).click();
+  await savedSecondQuestion.promise;
   const fresh = await connect();
   const reopened = await open(await fresh.client.snapshot({}));
   await reopened.frame.getByText("Answer: A. Saved feedback.").waitFor();

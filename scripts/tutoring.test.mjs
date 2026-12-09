@@ -27,7 +27,14 @@ test("HTTP and Desktop relay clients receive the same tutoring policy", async t 
   t.after(() => { http.closeAllConnections(); http.close(); });
   t.after(() => server.close());
   const direct = new Client({ name: "direct", version: "1" });
-  await direct.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${http.address().port}/mcp`)));
+  const statuses = [];
+  await direct.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${http.address().port}/mcp`), {
+    fetch: async (...args) => {
+      const response = await fetch(...args);
+      statuses.push(response.status);
+      return response;
+    },
+  }));
   t.after(() => direct.close());
   const instructions = direct.getInstructions();
   assert.match(instructions, /ONE at a time/);
@@ -35,8 +42,12 @@ test("HTTP and Desktop relay clients receive the same tutoring policy", async t 
   const poll = (await direct.listTools()).tools.find(tool => tool.name === "poll_session_events");
   assert.ok(poll);
   assert.ok(instructions.includes(poll.description));
-  assert.match(poll.description, /retry once with the same sessionId and cursor/);
+  assert.match(poll.description, /If a poll fails, report the failure and end the turn/);
   assert.match(poll.description, /Stop immediately on explicit stop or cancellation/);
+  const failed = await direct.callTool({ name: poll.name, arguments: { sessionId: crypto.randomUUID() } });
+  assert.equal(statuses.at(-1), 200);
+  assert.equal(failed.isError, true);
+  assert.match(failed.content[0].text, /Session unavailable/);
   const relay = createRelay(direct);
   const desktop = new Client({ name: "desktop-host", version: "1" });
   const [local, remote] = InMemoryTransport.createLinkedPair();
