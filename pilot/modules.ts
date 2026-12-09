@@ -94,6 +94,7 @@ export type Attempt = {
   assisted?: boolean;
   appendRequestId?: string; // Present on attempts marked before feedback-only grading.
   previousAttemptId?: string;
+  assessmentSeen?: boolean;
   assessment?: z.infer<typeof assessment> & { followUp?: string };
 };
 export type ModuleBatch = {
@@ -139,11 +140,12 @@ function present(module: Module, attempts: Attempt[]) {
 export type PresentedModule = ReturnType<typeof present>;
 // Older batches had no reveal position: retain access through their last saved answer.
 function continuedModules(batch: ModuleBatch, attempts: Attempt[]): string[] {
-  if (batch.continuedModuleIds) return batch.continuedModuleIds;
+  const submitted = batch.modules.filter(m => m.type === "freeText" && attempts.some(a => a.moduleId === m.id)).map(m => m.id);
+  if (batch.continuedModuleIds) return [...new Set([...batch.continuedModuleIds, ...submitted])];
   const lastAnswered = batch.modules.findLastIndex((m) =>
     attempts.some((a) => a.moduleId === m.id),
   );
-  return batch.modules.slice(0, Math.max(0, lastAnswered)).map((m) => m.id);
+  return [...new Set([...batch.modules.slice(0, Math.max(0, lastAnswered)).map(m => m.id), ...submitted])];
 }
 export async function result(
   modules: Module[],
@@ -453,6 +455,7 @@ export const moduleAnswer = z
     choiceIndices: indices.optional(),
     answer: z.string().min(1).max(12000).refine(value => Boolean(value.trim())).optional(),
     previousAttemptId: z.string().uuid().optional(),
+    observedAssessment: z.literal(true).optional(),
     continue: z.boolean().optional(),
     widgetKey: z.string().optional(),
   })
@@ -466,11 +469,12 @@ export async function answerModule(
     choiceIndices: selected,
     answer,
     previousAttemptId,
+    observedAssessment,
     continue: advance,
     widgetKey,
   }: z.infer<typeof moduleAnswer>,
 ) {
-  if (advance && (!access?.noteWidgetKey || widgetKey !== access.noteWidgetKey)) throw Error("Widget unavailable.");
+  if ((advance || observedAssessment) && (!access?.noteWidgetKey || widgetKey !== access.noteWidgetKey)) throw Error("Widget unavailable.");
   const choiceIndices = selected ?? [];
   const timings = { correlationId: attemptId, loadMs: 0, saveMs: 0 };
   const replyFor = async (module: Module, session: Session) => {
@@ -494,6 +498,19 @@ export async function answerModule(
     const module = batch?.modules.find((m) => m.id === moduleId);
     if (!library || !batch || !module)
       throw Error("Module unavailable.");
+    if (observedAssessment) {
+      const attempt = library.attempts.find(a => a.moduleId === moduleId && a.id === attemptId);
+      if (!attempt?.assessment) throw Error("Assessment unavailable.");
+      if (!attempt.assessmentSeen) {
+        try {
+          await store.save({ ...session, modules: { ...library, attempts: library.attempts.map(a => a === attempt ? { ...a, assessmentSeen: true } : a) } }, etag);
+        } catch (error) {
+          if (error instanceof BlobPreconditionFailedError && retries < 3) continue;
+          throw error;
+        }
+      }
+      return { content: [{ type: "text" as const, text: "Assessment seen." }] };
+    }
     if (module.type === "freeText" ? (selected !== undefined || (!advance && !answer)) : answer !== undefined || ((module.type === "text" || module.type === "visualizer") ? selected !== undefined : !selected?.length))
       throw Error("Choose answers only for question modules.");
     if (module.type === "visualizer" && !advance) throw Error("Use Continue to complete this visualizer.");
@@ -504,7 +521,7 @@ export async function answerModule(
         !sameChoices(existing.choiceIndices, choiceIndices) || existing.answer !== answer
       )
         throw Error("Attempt ID already used with a different answer.");
-      return replyFor(module, session);
+      if (module.type !== "multipleChoice" || !advance || continuedModules(batch, library.attempts).includes(moduleId)) return replyFor(module, session);
     }
     if (advance && batch.modules.slice(0, batch.modules.indexOf(module)).some(
       preceding => !continuedModules(batch, library.attempts).includes(preceding.id),
@@ -512,10 +529,10 @@ export async function answerModule(
     const previous = library.attempts
       .filter((a) => a.moduleId === moduleId)
       .at(-1);
-    if (module.type === "freeText" && advance) {
-      if (previous?.id !== previousAttemptId || !previous) throw Error("Finish this question before continuing.");
-      if (continuedModules(batch, library.attempts).includes(moduleId)) return replyFor(module, session);
-      const next = { ...session, modules: { ...library, batches: library.batches.map(b => b === batch ? { ...b, ...(b.sessionId && { actions: [...actionOrder(b, library), "continue/" + moduleId] }), continuedModuleIds: [...continuedModules(b, library.attempts), moduleId] } : b) } };
+    if ((module.type === "freeText" && advance && answer === undefined) || (existing && advance)) {
+      if (!previous || previous.id !== (existing?.id ?? previousAttemptId)) throw Error("Finish this question before continuing.");
+      if (batch.continuedModuleIds?.includes(moduleId)) return replyFor(module, session);
+      const next = { ...session, modules: { ...library, batches: library.batches.map(b => b === batch ? { ...b, ...(b.sessionId && { actions: [...actionOrder(b, library), "continue/" + moduleId] }), continuedModuleIds: [...new Set([...continuedModules(b, library.attempts), moduleId])] } : b) } };
       try { await store.save(next, etag); } catch (error) { if (error instanceof BlobPreconditionFailedError && retries < 3) continue; throw error; }
       if (batch.sessionId && access?.userId && process.env.DATABASE_URL) await syncEvents(access.userId, next.modules.batches.find(b => b.sessionId === batch.sessionId)!, next.modules);
       return replyFor(module, next);

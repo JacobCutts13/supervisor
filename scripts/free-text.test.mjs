@@ -33,6 +33,12 @@ test('written attempts preserve originals, isolate learners, replay safely and r
  assert.ok((await a.call('mark_attempt',{moduleId,attemptId,assessment:{...assessment,outcome:'correct'}})).isError);
  assert.ok((await a.call('answer_question',{moduleId,attemptId:randomUUID(),continue:true,widgetKey:'test'})).isError);
  assert.ok((await a.call('answer_question',{moduleId,attemptId:randomUUID(),previousAttemptId:attemptId,answer:'Four right angles.'})).isError);
+ const observed = {moduleId,attemptId,observedAssessment:true,widgetKey:'test'};
+ assert.ok((await b.call('answer_question',observed)).isError);
+ assert.ok((await a.call('answer_question',{...observed,widgetKey:'invalid'})).isError);
+ a.conflict();
+ for(let i=0;i<2;i++) assert.ok(!(await a.call('answer_question',observed)).isError);
+ assert.equal(a.session().modules.attempts[0].assessmentSeen,true);
  assert.equal(a.session().modules.attempts[0].answer,answer);
  const continuation={moduleId,attemptId:randomUUID(),previousAttemptId:attemptId,continue:true,widgetKey:'test'};
  assert.ok(!(await a.call('answer_question',continuation)).isError);

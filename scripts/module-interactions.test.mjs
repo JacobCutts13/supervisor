@@ -78,6 +78,8 @@ test('overlapping unread notes preview without acknowledging, preserve drafts an
   await frame.getByRole('tooltip').waitFor();assert.equal(acknowledgements,0);
   await frame.getByRole('tooltip').hover();assert.equal(await frame.getByRole('tooltip').isVisible(),true);
   await mark.press('Enter');await frame.getByRole('textbox').waitFor();
+  assert.equal(acknowledgements,0);
+  await frame.locator("mark:not(.unread)").first().waitFor();
   assert.equal(acknowledgements,1);
   assert.equal(await frame.locator('mark.unread').count(),1,'other overlapping reply stays unread');
   const box=frame.getByRole('textbox');

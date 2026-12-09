@@ -48,7 +48,7 @@ for (const width of [360,640]) for (const colorScheme of ['light','dark']) test(
  assert.deepEqual(await submit.locator('kbd').allTextContents(),[modifier,'↵']);
  await input.press(width===360?'Meta+Enter':'Control+Enter');await frame.locator('button[aria-busy=true]').waitFor();assert.equal((await submit.boundingBox()).width,before.width);assert.equal((await submit.boundingBox()).height,before.height);assert.equal(await submit.locator('.ui-button-content').evaluate(el=>getComputedStyle(el).opacity),'0');await frame.getByText('1 of 1 answered · 1 saving',{exact:true}).waitFor();assert.equal(await frame.getByText('Next module',{exact:true}).count(),0);
  await checkSubmitted();assert.equal(await frame.getByRole('textbox').count(),1);
- release();if(colorScheme==="light") await frame.getByText(/press Send/).waitFor();await frame.getByText('1 of 1 answered · 1 awaiting marking',{exact:true}).waitFor();assert.equal(calls.length,1);const args=calls[0].arguments;
+ release();if(colorScheme==="light") await frame.getByText(/press Send/).waitFor();await frame.getByText('1 of 1 answered',{exact:true}).waitFor();assert.equal(calls.length,1);const args=calls[0].arguments;
  await input.evaluate(()=>window.disconnect());
  assert.equal(args.answer,raw);assert.equal(messages.length,1);await checkSubmitted();
  const pending = frame.getByRole('status').filter({hasText:'Awaiting feedback'});
@@ -65,7 +65,7 @@ for (const width of [360,640]) for (const colorScheme of ['light','dark']) test(
  assert.equal(await pending.count(),0);
  await frame.getByRole('status').filter({hasText:'Feedback received. Consider a rhombus.'}).waitFor({state:'attached'});
  assert.equal(await frame.locator('textarea:enabled').count(),0);
- assert.equal(await frame.getByText('Next module',{exact:true}).count(),0);
+ assert.equal(await frame.getByText('Next module',{exact:true}).count(),1);
 });
 
 for (const width of [360,640]) for (const theme of ['light','dark']) test(`written assessment hierarchy, mixed progress and notes ${width} ${theme}`, async t=>{
@@ -107,7 +107,7 @@ test('written save failure is unconfirmed and retry retains the original attempt
  const browser=await chromium.launch();t.after(()=>browser.close());const page=await browser.newPage();
  const module={id:'written',type:'freeText',content:{prompt:'Explain',criteria:'Reason'},knowledgeSourceRefs:[],attempts:[]};const calls=[];
  const frame=await mountActivity(page,await buildWidget(),{}, {content:[],structuredContent:{modules:[module]}},async request=>{calls.push(request);if(calls.length===1)return {isError:true,content:[]};return {content:[],_meta:{attemptEvents:'https://learner.test/events'},structuredContent:{modules:[{...module,attempts:[{id:request.arguments.attemptId,moduleId:module.id,answer:request.arguments.answer,choiceIndices:[]}]}]}};});
- await frame.getByLabel('Your answer').fill('My answer');await frame.getByRole('button',{name:'Submit answer',exact:true}).click();await frame.getByText('1 of 1 answered · 1 not confirmed',{exact:true}).waitFor();await frame.getByRole('button',{name:'Retry saving answer',exact:true}).click();await frame.getByText('1 of 1 answered · 1 awaiting marking',{exact:true}).waitFor();assert.equal(calls.length,2);assert.deepEqual(calls[1].arguments,calls[0].arguments);assert.equal(await frame.getByLabel('Your answer').inputValue(),'My answer');await frame.getByText(/Ask your tutor in chat/).waitFor();assert.equal(await frame.locator('[aria-busy=true]').count(),0);
+ await frame.getByLabel('Your answer').fill('My answer');await frame.getByRole('button',{name:'Submit answer',exact:true}).click();await frame.getByText('0 of 1 answered · 1 not confirmed',{exact:true}).waitFor();await frame.getByRole('button',{name:'Retry saving answer',exact:true}).click();await frame.getByText('1 of 1 answered',{exact:true}).waitFor();assert.equal(calls.length,2);assert.deepEqual(calls[1].arguments,calls[0].arguments);assert.equal(await frame.getByLabel('Your answer').inputValue(),'My answer');await frame.getByText(/Ask your tutor in chat/).waitFor();assert.equal(await frame.locator('[aria-busy=true]').count(),0);
 });
 
 for (const delivered of [false, true]) test(`written marking recovers when the host ${delivered ? 'accepts but never marks' : 'rejects the request'}`, async t => {
@@ -137,15 +137,14 @@ for (const delivered of [false, true]) test(`written marking recovers when the h
  assert.equal(writes.length,1);
 });
 
-for(const theme of ['light','dark']) test(`marked written answer without follow-up leaves deliberate Continue ${theme}`,async t=>{
+for(const theme of ['light','dark']) test(`marked last written answer stays in place ${theme}`,async t=>{
  const browser=await chromium.launch();t.after(()=>browser.close());
  for(const outcome of ['correct','partial','incorrect','unassessable']){
   const page=await browser.newPage({viewport:{width:360,height:800}});
   const module={id:'written',type:'freeText',content:{prompt:'Explain',criteria:'Reason'},knowledgeSourceRefs:[],attempts:[{id:'a',moduleId:'written',answer:'Response',choiceIndices:[],assessment:{outcome,feedback:'Assessment',explanation:true}}]};
   let calls=0;const frame=await mountActivity(page,await buildWidget(),{}, {content:[],structuredContent:{modules:[module]}},async request=>{calls++;assert.equal(request.arguments.continue,true);return {content:[],structuredContent:{modules:[module],continuedModuleIds:[module.id]}};},undefined,{theme});
-  await frame.getByText('1 of 1 answered',{exact:true}).waitFor();await frame.getByRole('button',{name:/Continue/}).waitFor();
+  await frame.getByText('1 of 1 answered',{exact:true}).waitFor();assert.equal(await frame.getByRole('button',{name:/Continue/}).count(),0);
   assert.equal(await frame.getByRole('textbox',{name:'Your answer'}).isDisabled(),true);assert.equal(await frame.getByRole('textbox',{name:'Your answer'}).inputValue(),'Response');assert.equal(await frame.getByRole('button',{name:'Submit answer',exact:true}).count(),0);assert.equal(await frame.getByRole('region').count(),1);assert.equal(calls,0);
-  await frame.getByRole('button',{name:/Continue/}).click();await frame.getByText('These modules are saved. Say “continue” in chat; the host could not confirm the request.',{exact:true}).waitFor();assert.equal(calls,1);
   await page.close();
  }
 });
@@ -229,4 +228,64 @@ for (const marked of [true, false]) test(`restored pending feedback recovers qui
   assert.deepEqual(calls, [{moduleId:'written', attemptId:'saved', answer:'My answer', previousAttemptId:undefined}]);
   assert.equal(await chatter.count(), 0);
   assert.deepEqual(await draft.evaluate(el => [window.streams.length, window.streams.every(stream => stream.closed), el.value, el === document.activeElement, el.selectionStart, el.selectionEnd]), [marked ? 1 : 2, true, 'unfinished', true, 2, 5]);
+});
+
+test('a delayed successful save leaves the learner at the module they moved to', async t => {
+ const browser = await chromium.launch();
+ t.after(() => browser.close());
+ const page = await browser.newPage({viewport:{width:360,height:600}});
+ const reading = {id:'earlier',type:'text',content:{rawText:'Earlier passage. '.repeat(450)},attempts:[],knowledgeSourceRefs:[]};
+ const question = {id:'written',type:'freeText',content:{prompt:'Explain'},attempts:[],knowledgeSourceRefs:[]};
+ const gate = Promise.withResolvers();
+ const calls = [];
+ const frame = await mountActivity(page,await buildWidget(),{}, {content:[],structuredContent:{modules:[reading,question,{...reading,id:'later'}],continuedModuleIds:['earlier']},_meta:{attemptEvents:'https://learner.test/events'}}, async ({arguments:args}) => {
+   calls.push(args); await gate.promise;
+   return {content:[],structuredContent:{modules:[{...question,attempts:[{id:args.attemptId,moduleId:'written',answer:args.answer,choiceIndices:[]}]}]}};
+ });
+ const input=frame.getByRole('textbox',{name:'Your answer'});
+ await input.fill('Original answer');
+ await input.evaluate(el=>{for(let i=0;i<3;i++)el.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',ctrlKey:true,bubbles:true}));});
+ await frame.locator('button[aria-busy=true]').waitFor();
+ const earlier=frame.locator('[data-module-id=earlier]');
+ await earlier.evaluate(el=>{el.focus();el.scrollIntoView();});
+ const previous=await earlier.evaluate(()=>scrollY);
+ gate.resolve();
+ await frame.locator('[data-module-id=later]').waitFor({state:'attached'});
+ assert.deepEqual(await earlier.evaluate(el=>[scrollY,el===document.activeElement]),[previous,true]);
+ assert.equal(calls.length,1);
+});
+
+for (const activation of ['Control+Enter','Meta+Enter','click']) test('confirmed written submission focuses the visible next heading once with '+activation, async t => {
+ const browser = await chromium.launch();
+ t.after(() => browser.close());
+ const page = await browser.newPage({viewport:{width:360,height:600}});
+ page.setDefaultTimeout(5000);
+ const modules = [
+   {id:'reading',type:'text',content:{rawText:'Background. '.repeat(420)}},
+   {id:'written',type:'freeText',content:{prompt:'Initial response'}},
+   {id:'next',type:'text',content:{rawText:'Next passage. '.repeat(250)}},
+ ].map(m=>({...m,knowledgeSourceRefs:[],attempts:[]}));
+ const requested = Promise.withResolvers(), saved = Promise.withResolvers();
+ let writes = 0;
+ const frame = await mountActivity(page,await buildWidget(),{}, {content:[],structuredContent:{modules,continuedModuleIds:['reading']},_meta:{attemptEvents:'https://learner.test/events'}}, async ({arguments:args}) => {
+   writes++;requested.resolve();await saved.promise;
+   return {content:[],structuredContent:{modules:[{...modules[1],attempts:[{id:args.attemptId,moduleId:'written',answer:args.answer,choiceIndices:[]}]}]}};
+ });
+ const input=frame.getByRole('textbox',{name:'Your answer'});
+ await input.fill('One answer');
+ await input.evaluate(el=>{
+   window.headingVisits=0;
+   document.addEventListener('focusin',event=>{if(event.target.matches('h2') && event.target.closest('article')?.querySelector('[data-module-id=next]')) window.headingVisits++;});
+ });
+ if(activation==='click') await frame.getByRole('button',{name:'Submit answer',exact:true}).click();
+ else await input.press(activation);
+ await requested.promise;
+ assert.equal(await frame.locator('[data-module-id=next]').count(),0);
+ saved.resolve();
+ const heading=frame.locator('article:has([data-module-id=next]) h2:focus');
+ await heading.waitFor();
+ const rect=await heading.boundingBox();
+ assert.ok(rect.y>=0 && rect.y+rect.height<=600,JSON.stringify(rect));
+ assert.equal(await heading.evaluate(()=>window.headingVisits),1);
+ assert.equal(writes,1);
 });

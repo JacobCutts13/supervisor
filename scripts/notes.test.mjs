@@ -75,11 +75,15 @@ test(
     const older = { id: randomUUID(), body: "Earlier reply" };
     await add("agent", older);
     const newer = { id: randomUUID(), body: "Later reply" };
+    await add("agent", newer);
+    await writeNote(a, id, "user", undefined, undefined, newer.id);
+    assert.equal((await read()).unread, true);
+    assert.equal((await read()).messages.find(m => m.id === older.id).seen, false);
     await Promise.all([
       add("agent", newer),
       writeNote(a, id, "user", undefined, undefined, older.id),
     ]);
-    assert.equal((await read()).unread, true);
+    assert.equal((await read()).unread, false);
     await assert.rejects(
       add("user", {
         ...newer,

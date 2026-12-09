@@ -363,6 +363,7 @@ test("Continue reveals one module, survives lost replies and host result deliver
   await frame.getByText("Answer: A. Saved feedback.").waitFor();
   assert.equal((await call.snapshot({ moduleId: ids[1] })).modules[0].attempts.length, 1);
   assert.equal(messages.length, 0);
+  await frame.getByRole("button", { name: "Continue →", exact: true }).click();
   const fresh = await connect();
   const reopened = await open(await fresh.client.snapshot({}));
   await reopened.frame.getByText("Answer: A. Saved feedback.").waitFor();
@@ -379,7 +380,7 @@ test("Continue reveals one module, survives lost replies and host result deliver
   const second = reopened.frame.locator("section").last();
   await second.getByRole("button", { name: "A", exact: true }).click();
   await second.getByText("Correct. Saved feedback.").waitFor();
-  assert.equal(await second.getByRole("button", { name: "Continue →", exact: true }).count(), 0);
+  await second.getByRole("button", { name: "Continue →", exact: true }).click();
   await reopened.frame.getByText(/If it appears in the composer, press Send/).waitFor();
   assert.equal(messages.length, 1);
   for (const id of ids) assert.ok(messages[0].content[0].text.includes(id));
@@ -1027,7 +1028,6 @@ test("the original session shows feedback and appended work while the learner ty
   await first.press("Control+Enter");
   await frame.getByRole("status").filter({hasText:"Awaiting feedback"}).waitFor();
   if (process.env.SUPERVISOR_MARK_EVIDENCE) await page.screenshot({path:process.env.SUPERVISOR_MARK_EVIDENCE+"/session-pending.png"});
-  await frame.getByRole("button",{name:"Continue →",exact:true}).click();
   const second = frame.locator('[data-module-id="'+modules[1].id+'"] textarea');
   await second.fill("unfinished reasoning");
   const before = await second.evaluate(el => {
@@ -1042,7 +1042,6 @@ test("the original session shows feedback and appended work while the learner ty
   await frame.getByText("It accelerates inward.",{exact:true}).waitFor();
   assert.deepEqual(await second.evaluate(el=>[el===document.activeElement,el.value,el.selectionStart,el.selectionEnd,scrollY]),[true,"unfinished reasoning",3,9,before]);
   await second.press("Control+Enter");
-  await frame.getByRole("button",{name:"Continue →",exact:true}).click();
   await frame.getByText("Third direction",{exact:true}).waitFor();
   await frame.locator("mark").first().click();
   const box = frame.getByRole("textbox",{name:"Reply to thread"});

@@ -253,7 +253,7 @@ for (const theme of ['light', 'dark']) test(`grading retains feedback without le
   await frame.getByText('Wrong selection', { exact: true }).waitFor();
   await frame.getByText('Missed correct answer', { exact: true }).waitFor();
   assert.equal(await frame.getByRole('button', { name: 'Try again', exact: true }).count(), 0);
-  assert.equal(await frame.getByRole('button', { name: 'Continue →', exact: true }).count(), 0);
+  assert.equal(await frame.getByRole('button', { name: 'Continue →', exact: true }).count(), 1);
   assert.equal(answerCalls, 1);
   if (evidence) await page.screenshot({ path: `${evidence}/grading-${theme}.png` });
 });

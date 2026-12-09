@@ -11,6 +11,7 @@ for (const fault of [null,'lost','failed']) test(`local grading and next answer 
  const calls=[];let release;const gate=new Promise(r=>release=r);const durable=new Map();
  const frame=await mountActivity(page,await buildWidget(),{}, {content:[],structuredContent:{modules},_meta:{noteWidgetKey:'a'.repeat(64),grading:Object.fromEntries(modules.map(m=>[m.id,{correctIndices:[0],rationale:'Local rationale'}]))}},async ({name,arguments:args})=>{
   assert.equal(name,'answer_question'); calls.push(args);await gate;
+  if (args.continue) return {content:[],structuredContent:{modules:[{...modules.find(m=>m.id===args.moduleId),attempts:[{id:args.attemptId,choiceIndices:args.choiceIndices,correctIndices:[0],correct:true,rationale:'Local rationale'}]}]}};
   const first = calls.filter(c=>c.attemptId===args.attemptId).length===1;
   if(fault==='failed' && first) throw Error('Write failed');
   durable.set(args.attemptId,args);
@@ -19,9 +20,11 @@ for (const fault of [null,'lost','failed']) test(`local grading and next answer 
  });
  await frame.getByRole('button',{name:'A',exact:true}).click();
  await frame.getByText('Local rationale',{exact:true}).waitFor();
+ await frame.getByRole('button',{name:'Continue →'}).click();
  await frame.getByRole('heading',{name:'q2',exact:true}).waitFor();
  assert.equal(durable.size,0);
  await frame.locator('[data-module-id=q2]').getByRole('button',{name:'B',exact:true}).press('Enter');
+ await frame.getByRole('button',{name:'Continue →'}).click();
  await frame.getByRole('heading',{name:'q3',exact:true}).waitFor();
  assert.equal(durable.size,0);assert.equal(calls.length,1);
  assert.equal(await frame.getByRole('radio').count(),0);
@@ -36,7 +39,7 @@ for (const fault of [null,'lost','failed']) test(`local grading and next answer 
  await frame.getByRole('button',{name:'Retry saving answer',exact:true}).waitFor({state:'hidden'});
  await frame.locator('[data-module-id=q2] fieldset:disabled').waitFor();
  for (let i=0;durable.size<2 && i<100;i++) await page.waitForTimeout(10);
- assert.equal(durable.size,2);assert.equal(calls.length,fault?4:2);
+ assert.equal(durable.size,2);assert.equal(calls.filter(c=>!c.continue).length,fault?4:2);
  assert.equal(new Set(calls.map(c=>c.attemptId)).size,2);
 });
 
