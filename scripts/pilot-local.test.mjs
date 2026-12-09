@@ -949,6 +949,23 @@ test("visualizer stores exact source, replays Continue and validates the whole b
   await assert.rejects(other("answer_question",args),/unavailable/i);
 });
 
+test("a completion adds one targeted question even when a resumed tutor phrases it differently", async t => {
+  const {connect} = await learner(t, {validateRefs: async () => {}, evidenceUrl: () => null});
+  const call = await connect();
+  const ref = {knowledgeSourceId: randomUUID()};
+  const question = prompt => ({type: "freeText", content: {prompt, criteria: "Explain the prediction"}, knowledgeSourceRefs: [ref]});
+  const {sessionId, modules: [first]} = await call("create_modules", {modules: [question("Predict what happens after release.")]});
+  const next = {sessionId, requestId: first.id, modules: [question("At release, what sideways speed does the spanner already have?")]};
+  await assert.rejects(call("create_modules", next), /not completed/);
+  await call("answer_question", {moduleId: first.id, attemptId: randomUUID(), answer: "Behind"});
+  await assert.rejects(call("create_modules", {...next, modules: [...next.modules, ...next.modules]}), /one module/);
+  const saved = await call("create_modules", next);
+  const replay = await (await connect())("create_modules", {...next, modules: [question("What could change its speed?")]});
+  assert.deepEqual(replay.modules.map(m => m.id), saved.modules.map(m => m.id));
+  assert.equal(replay.modules.length, 2);
+  assert.equal(replay.modules[1].content.prompt, next.modules[0].content.prompt);
+});
+
 test("session append retries, early learner events, reconnect and stale replies", { skip: !process.env.SUPERVISOR_SEARCH_TEST_URL }, async t => {
   process.env.DATABASE_URL = process.env.SUPERVISOR_SEARCH_TEST_URL;
   const userId = randomUUID(), widgetKey = "a".repeat(64);
