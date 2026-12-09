@@ -12,6 +12,7 @@ const scope = process.env.OAUTH_SCOPE;
 const keys = jwks ? createRemoteJWKSet(new URL(jwks)) : undefined;
 export const metadata = issuer && keys && scope ? {
   resource: origin + "/api/mcp",
+  resource_name: "Supervisor",
   authorization_servers: [issuer],
   scopes_supported: [scope, "offline_access"],
   bearer_methods_supported: ["header"],

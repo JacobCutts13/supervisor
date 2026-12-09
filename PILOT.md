@@ -2,7 +2,7 @@
 
 ## Connect from Claude for browser uploads
 
-The remote connector is for learners with a Supervisor account on the configured authorization provider. Hosted OAuth setup is pending. Once available, add a custom connector in Claude using `https://supervisor-jacobcutts.vercel.app/api/mcp`, select Connect, and sign in to your learner account. Enable Supervisor in your conversation.
+The remote connector is for learners with a Supervisor account on the configured authorization provider. Add a custom connector in Claude using `https://supervisor-jacobcutts.vercel.app/api/mcp`, set the connector name to **Supervisor**, select Connect, and sign in to your learner account. Enable Supervisor in your conversation.
 
 Ask “Teach me from a PDF.” Follow the private upload link with a text-based PDF of up to 16 MiB and 800 pages. Then ask “Summarize the chapter and cite the pages.” Ask for a practice question, answer in the activity, and open its source reference. In a fresh conversation with the same account, ask “Show my saved modules and my last answer.”
 
@@ -100,10 +100,10 @@ Run `npm test` for the local SDK authorization-code and refresh test. For hosted
 4. In Vercel Production, set `SUPERVISOR_ORIGIN=https://supervisor-jacobcutts.vercel.app`, `OAUTH_SCOPE=study`, and copy `issuer` and `jwks_uri` from the tenant’s HTTPS OpenID discovery document to `OAUTH_ISSUER` and `OAUTH_JWKS_URL`. Redeploy. Check that the unauthenticated MCP challenge links to metadata containing the exact resource and issuer. During hosted acceptance, request `study offline_access`, confirm refresh works, reopen learner A’s saved source after reconnecting, and verify learner B cannot access it.
 
 
-#### Connect from Claude web
+#### Connect from Claude web or Desktop
 
 In Claude, open Plugins → Add → Add custom connector and enter
-`https://supervisor-jacobcutts.vercel.app/api/mcp`. Continue and connect, leaving
+`https://supervisor-jacobcutts.vercel.app/api/mcp`. Review the connector name Claude suggests and set it to **Supervisor** before adding it. Continue and connect, leaving
 advanced OAuth credentials empty. At the Supervisor sign-in page, choose **Continue with Google**, sign in with your password, or choose **Sign up**
 to create a password account. Password signup requires an emailed verification code. Approve
 Claude’s access and return to Claude. Use the same sign-in method and account when
@@ -114,7 +114,7 @@ Public signup, emailed OTP, consent, Claude tool calls and source persistence
 after reconnect were verified on December 4 as described below. A fresh URL-only
 installation remains a separate acceptance check. If Claude says the URL is
 already installed, use the existing connector. Do not remove a personal connector
-just to test a new installation. Old connectors with manually supplied credentials
+just to test a new installation. Keep the existing connector to preserve its registration and sign-in. Claude documents removal and re-addition as its supported way to change a saved custom connector name. [Claude custom connector settings](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp) Old connectors with manually supplied credentials
 can retain those credentials; a clean installation is needed to test CIMD.
 
 #### Production configuration and evidence — December 4, 2026

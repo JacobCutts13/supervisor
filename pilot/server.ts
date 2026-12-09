@@ -26,7 +26,7 @@ export function createServer(
   html: string,
   access?: SourceAccess,
 ) {
-  const server = new McpServer({ name: "Supervisor", version: "0.1.0" }, { instructions: tutoringInstructions });
+  const server = new McpServer({ name: "Supervisor", title: "Supervisor", version: "0.1.0" }, { instructions: tutoringInstructions });
   const uri = "ui://supervisor/study.html";
   const meta = { ui: { resourceUri: uri } };
   if (access && process.env.DATABASE_URL) {
