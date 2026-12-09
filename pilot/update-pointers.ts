@@ -66,11 +66,23 @@ export function updatePointers(root: HTMLElement, state: () => { modules: Presen
         window.scrollTo({ left: position[0], top: position[1], behavior: "instant" });
       };
     }
-    destination.element.scrollIntoView({ block: "center", behavior: "instant" });
+    const top = bounds?.top ?? 0;
+    const bottom = bounds?.bottom ?? innerHeight;
+    const rect = destination.element.getBoundingClientRect();
+    window.scrollBy({ top: rect.top + Math.min(rect.height, bottom - top) / 2 - (top + bottom) / 2, behavior: "instant" });
     if (destination.closed) destination.element.dispatchEvent(new CustomEvent("open-reply", { detail: destination.noteId }));
     if (!destination.noteId) root.querySelector<HTMLElement>(".note-editor:not([hidden])")?.setAttribute("hidden", "");
     const target = destination.noteId ? reply(destination.id, destination.noteId) : destination.element;
-    target?.scrollIntoView({ block: "nearest", behavior: "instant" });
+    const history = target?.closest<HTMLElement>(".note-history");
+    if (target && history) {
+      const rect = target.getBoundingClientRect();
+      const frame = history.getBoundingClientRect();
+      if (rect.top < frame.top || rect.bottom > frame.bottom) history.scrollTop += rect.top - frame.top;
+    }
+    if (target) {
+      const rect = target.getBoundingClientRect();
+      if (rect.top < top || rect.top >= bottom) window.scrollBy({ top: rect.top - top, behavior: "instant" });
+    }
     (target?.closest<HTMLElement>("p") ?? target)?.focus({ preventScroll: true });
     synchronize();
   }

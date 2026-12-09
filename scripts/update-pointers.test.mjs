@@ -21,6 +21,8 @@ test("grouped updates navigate to a reply and restore the written draft in a cli
   const draft = frame.locator("#answer-practice");
   await draft.fill("An unfinished explanation");
   await draft.evaluate(el => { el.scrollIntoView({block:"start"}); el.setSelectionRange(3,10); });
+  await page.evaluate(() => { document.body.style.paddingBottom = "1200px"; window.scrollTo(0, 130); });
+  const outerBefore = await page.evaluate(() => scrollY);
   const previous = await draft.evaluate(() => scrollY);
   const above = frame.getByRole("button",{name:"2 updates above"});
   await above.waitFor();
@@ -29,6 +31,7 @@ test("grouped updates navigate to a reply and restore the written draft in a cli
   await above.press("Enter");
   await frame.locator('[data-assessment-id="firstmark"]:focus').waitFor();
   await frame.getByRole("button",{name:"Return"}).press("Enter");
+  assert.equal(await page.evaluate(() => scrollY), outerBefore);
   assert.deepEqual(await draft.evaluate(el=>[document.activeElement===el,el.value,el.selectionStart,el.selectionEnd,scrollY]), [true,"An unfinished explanation",3,10,previous]);
   await above.press("Enter");
   await frame.getByRole("button",{name:"1 update above"}).press("Enter");
