@@ -76,6 +76,8 @@ test('overlapping unread notes preview without acknowledging, preserve drafts an
   });
   const mark=frame.locator('mark').first();await mark.hover();
   await frame.getByRole('tooltip').waitFor();assert.equal(acknowledgements,0);
+  assert.equal(await frame.getByRole('tooltip').textContent(),'First reply');
+  assert.equal(await mark.getAttribute('title'),null,'the browser must not overlay a second tooltip');
   await frame.getByRole('tooltip').hover();assert.equal(await frame.getByRole('tooltip').isVisible(),true);
   await mark.press('Enter');await frame.getByRole('textbox').waitFor();
   assert.equal(acknowledgements,0);

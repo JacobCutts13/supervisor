@@ -404,13 +404,10 @@ export function noteWidget(
           overlayRange.selectNodeContents(mark);
           open(note, note, undefined, true);
         });
-        mark.title = covering
-          .map((n) => n.messages.at(-1)?.body ?? n.quote)
-          .join("\n");
         const showPreview = () => {
           if (suppressPreview) { suppressPreview = false; return; }
           clearTimeout(timer);
-          preview.textContent = mark.title;
+          preview.textContent = covering.map(n => (savedNote?.(n.id) ?? n).messages.at(-1)?.body ?? n.quote).join("\n");
           overlayRange = document.createRange();
           overlayRange.selectNodeContents(mark);
           preview.hidden = false;
