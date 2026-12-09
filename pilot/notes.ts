@@ -76,7 +76,17 @@ export function validatePassage(anchor: Passage, library?: ModuleLibrary) {
 }
 
 export async function loadNotes(userId: string, moduleIds: string[]) {
-  if (!moduleIds.length) return [];
+  return selectNotes(userId, moduleIds);
+}
+
+export async function readNote(userId: string, noteId: string) {
+  const [note] = await selectNotes(userId, [], noteId);
+  if (!note) throw Error("Note unavailable.");
+  return note;
+}
+
+async function selectNotes(userId: string, moduleIds: string[], noteId?: string) {
+  if (!noteId && !moduleIds.length) return [];
   const sql = database();
   return sql<Note[]>`
     select n.id, n.module_id as "moduleId", field, start_offset as start, end_offset as "end", quote,
@@ -84,7 +94,7 @@ export async function loadNotes(userId: string, moduleIds: string[]) {
       coalesce(json_agg(json_build_object('id', m.id, 'author', m.author, 'body', m.body)
         order by m.position) filter (where m.id is not null), '[]') as messages
     from notes n left join note_messages m on n.user_id = m.user_id and n.id = m.note_id
-    where n.user_id = ${userId} and n.module_id in ${sql(moduleIds)}
+    where n.user_id = ${userId} and ${noteId ? sql`n.id = ${noteId}` : sql`n.module_id in ${sql(moduleIds)}`}
     group by n.user_id, n.id order by start_offset, n.id`;
 }
 

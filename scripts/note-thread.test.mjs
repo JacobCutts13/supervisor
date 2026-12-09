@@ -4,7 +4,7 @@ import { chromium } from 'playwright-core';
 import { mountActivity } from './module-host.mjs';
 import { buildWidget } from './build-widget.mjs';
 
-for (const [width, theme] of [[240, 'dark'], [640, 'light']]) {
+for (const [width, theme, latest] of [[240, 'dark', 'Snapshot edit'], [640, 'light', 'Acknowledged edit'], [360, 'light', null]]) {
   test('anchored thread at ' + width + 'px in ' + theme, async t => {
     const browser = await chromium.launch();
     t.after(() => browser.close());
@@ -17,12 +17,19 @@ for (const [width, theme] of [[240, 'dark'], [640, 'light']]) {
     ]};
     const snapshot = {content:[], structuredContent:{modules:[module], notes:[note]}, _meta:{noteWidgetKey:'synthetic'}};
     const writes = [];
+    let reads = 0;
     const pendingSave = Promise.withResolvers();
     const releaseSave = Promise.withResolvers();
     const frame = await mountActivity(page, await buildWidget(), {}, snapshot, async ({arguments:args}) => {
+      if (!args.message) {
+        assert.deepEqual(args,{noteId:note.id,widgetKey:'synthetic'});
+        reads++;
+        return {content:[],structuredContent:{note:{...note,messages:note.messages.map((m,i)=>i===0?{...m,body:latest}:m)}}};
+      }
       writes.push(args);
       if (writes.length === 1) return {content:[], isError:true};
       const saved = {...note,messages:[...note.messages,{...args.message,author:'user'}]};
+      if (latest) saved.messages[0] = {...saved.messages[0],body:"Acknowledged edit"};
       pendingSave.resolve(saved);
       await releaseSave.promise;
       return {content:[], structuredContent:{note:saved}};
@@ -61,13 +68,16 @@ for (const [width, theme] of [[240, 'dark'], [640, 'light']]) {
     await reply.click();
     const saved = await pendingSave.promise;
     note.messages = [...saved.messages, {id:'after-save', author:'agent', body:'A later tutor reply'}];
+    if (latest) note.messages[0] = {...note.messages[0],body:"Snapshot edit"};
     await publish();
     await history.getByText('A later tutor reply').waitFor({state:'attached'});
     releaseSave.resolve();
     await box.waitFor({state:'hidden'});
+    assert.equal(reads,latest ? 1 : 0);
     assert.equal(writes.length,2);
     assert.deepEqual(writes[0],writes[1]);
     await mark.press('Enter');
+    assert.equal(await history.getByText(latest ?? note.messages[0].body,{exact:true}).count(),1);
     assert.equal(await history.getByText('wind'.repeat(75),{exact:true}).count(),1);
     assert.equal(await history.getByText('A later tutor reply',{exact:true}).count(),1);
     assert.ok(await history.evaluate(el => el.scrollWidth <= el.clientWidth));

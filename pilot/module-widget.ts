@@ -127,18 +127,30 @@ export function mountModules(
         throw Error("Could not save. Try again.");
       const updated = response.structuredContent?.note as Note | undefined;
       if (!updated) throw Error("Could not confirm the saved note.");
-      const current = notes.find(n => n.id === updated.id);
-      const previous = beforeSave.find(n => n.id === updated.id);
+      let previous = beforeSave.find(n => n.id === updated.id);
+      let current = notes.find(n => n.id === updated.id);
       let saved = updated;
-      if (current && current !== previous) {
-        // A refresh may have received later messages or edits while Save was pending.
-        const messages = new Map(updated.messages.map(message => [message.id, message]));
-        for (const message of current.messages) {
-          const original = previous?.messages.find(m => m.id === message.id);
-          if (original?.body !== message.body || !messages.has(message.id))
-            messages.set(message.id, message);
+      while (current && current !== previous) {
+        const messages = new Map(saved.messages.map(message => [message.id, message]));
+        const before = new Map(previous?.messages.map(message => [message.id, message.body]));
+        // Arrival order cannot date competing edits. Read the committed note under the same widget grant.
+        const conflict = current.messages.some(message => {
+          const other = messages.get(message.id);
+          return other && other.body !== message.body && (saved === updated || before.get(message.id) !== message.body);
+        });
+        if (conflict) {
+          previous = current;
+          const fresh = await app.callServerTool({ name: "save_note", arguments: { noteId: saved.id, widgetKey } });
+          const note = fresh.structuredContent?.note as Note | undefined;
+          if (fresh.isError || note?.id !== saved.id) throw Error("Could not confirm the saved note. Try again.");
+          saved = note;
+          current = notes.find(n => n.id === saved.id);
+          continue;
         }
-        saved = { ...updated, unread: current.unread, messages: [...messages.values()] };
+        for (const message of current.messages)
+          if (!messages.has(message.id)) messages.set(message.id, message);
+        saved = { ...saved, unread: current.unread, messages: [...messages.values()] };
+        break;
       }
       notes = [...notes.filter(n => n.id !== saved.id), saved];
       return saved;

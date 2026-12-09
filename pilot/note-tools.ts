@@ -2,7 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { noteAccess, passage, message, type Note } from "./notes.js";
+import { noteAccess, readNote, passage, message, type Note } from "./notes.js";
 import type { Store } from "./server.js";
 import type { SourceAccess } from "./sources.js";
 
@@ -24,7 +24,7 @@ export function registerNoteTools(
     {
       title: "Save a note",
       description:
-        "Saves a highlight, writes or edits your note message, or marks an observed reply as read.",
+        "Saves a highlight, writes or edits your note message, or marks an observed reply as read. Supply only the note ID and widget key to read its current state.",
       annotations: {
         title: "Save a note",
         openWorldHint: false,
@@ -49,6 +49,8 @@ export function registerNoteTools(
         )
       )
         throw Error("Open the module to save a note.");
+      if (!input.passage && !input.message && !input.observedReplyId)
+        return result(await readNote(access.userId, input.noteId));
       return result(
         await notes.save(input, (await store.load()).session.modules),
       );
