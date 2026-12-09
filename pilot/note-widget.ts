@@ -101,7 +101,7 @@ export function noteWidget(
     function visibleQuote(anchor: Passage) {
       const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
       let text = "";
-      let previousEnd = anchor.start;
+      let previousBlock: Element | null = null;
       while (walker.nextNode()) {
         const leaf = walker.currentNode as Text;
         const base = mapped.get(leaf);
@@ -109,9 +109,10 @@ export function noteWidget(
         const start = Math.max(anchor.start, base);
         const end = Math.min(anchor.end, base + leaf.length);
         if (end <= start) continue;
-        if (text && /\s/u.test(value.slice(previousEnd, start))) text += " ";
+        const block = leaf.parentElement?.closest("p, .markdown-paragraph, h1, h2, h3, h4, h5, h6, li, pre, td, blockquote") ?? el;
+        if (previousBlock && block !== previousBlock) text += " ";
         text += leaf.data.slice(start - base, end - base);
-        previousEnd = end;
+        previousBlock = block;
       }
       return text || anchor.quote;
     }
