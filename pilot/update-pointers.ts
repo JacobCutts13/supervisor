@@ -8,7 +8,7 @@ type Destination = { element: HTMLElement; id: string; moduleId: string; noteId?
 export function updatePointers(root: HTMLElement, state: () => { modules: PresentedModule[]; notes: Note[] }, acknowledge: (destination: Destination) => Promise<void>) {
   const controls = document.createElement("nav");
   controls.className = "update-pointers";
-  controls.setAttribute("aria-label", "Study updates");
+  controls.setAttribute("aria-label", "Unread note replies");
   // Implicit-root intersections include ancestor iframe clipping, even when the
   // host origin prevents access to its scroll position or viewport.
   const viewport = document.createElement("div");
@@ -149,14 +149,10 @@ export function updatePointers(root: HTMLElement, state: () => { modules: Presen
     const top = bounds?.top ?? 0;
     const bottom = bounds?.bottom ?? innerHeight;
     controls.hidden = Boolean(bounds && (!bounds.width || !bounds.height));
-    if (root.querySelector(".note-editor:not([hidden])")) {
-      controls.style.top = top + 2 + "px";
-      controls.style.bottom = "auto";
-    } else {
-      controls.style.top = "auto";
-      controls.style.bottom = Math.max(0, innerHeight - bottom) + 8 + "px";
-    }
+    controls.style.top = top + 8 + "px";
+    controls.style.bottom = Math.max(0, innerHeight - bottom) + 8 + "px";
     for (const d of destinations) {
+      if (!d.noteId) continue;
       const rect = d.element.getBoundingClientRect();
       const history = d.element.closest(".note-history")?.getBoundingClientRect();
       if (rect.bottom <= Math.max(top, history?.top ?? top)) above.push(d);
@@ -166,8 +162,8 @@ export function updatePointers(root: HTMLElement, state: () => { modules: Presen
     below.sort((a,b) => a.element.getBoundingClientRect().top - b.element.getBoundingClientRect().top);
     for (const [button, group, direction] of [[up, above, "above"], [down, below, "below"]] as const) {
       button.hidden = !group.length;
-      const label = group.length + (group.length === 1 ? " update " : " updates ") + direction;
-      button.setAttribute("aria-label", label);
+      const label = group.length + (group.length === 1 ? " unread reply" : " unread replies");
+      button.setAttribute("aria-label", label + " " + direction);
       button.querySelector(".ui-label")!.textContent = label;
     }
     back.hidden = !restore;
