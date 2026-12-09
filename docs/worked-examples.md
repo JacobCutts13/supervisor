@@ -2,7 +2,7 @@
 
 Schema choice: compose `text` + `freeText` (optionally `multipleChoice` for recognition). No new public type, persistence field, control or progress counter. Numbered steps are ordinary markdown, retaining existing notes and citations. Repeat relevant steps inside the missing-step prompt because previous cards need not remain on screen. Store the answer in written assessment criteria, not visible text module text.
 
-Selection follows diagnosis. Novices can receive explicit modelling; a demonstrated misconception gets an example targeting that misconception after narrower probing. Independent learners can skip directly to transfer. Pre-save the sequence to preserve local Continue, and mark the written answer before advancing. Later batches fade support according to actual evidence.
+Selection follows diagnosis. Novices can receive explicit modelling; a demonstrated misconception gets an example targeting that misconception after narrower probing. Independent learners can skip directly to transfer. Pre-save the sequence to preserve local Continue, and mark each saved written answer as it arrives. Later batches fade support according to actual evidence.
 
 Assisted first attempts are not automatically tagged by persistence: the host must explain the assistance in its assessment rationale and must not use them for mastery. This is host policy, not a server-enforced mastery system.
 
