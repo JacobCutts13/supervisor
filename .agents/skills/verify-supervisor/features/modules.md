@@ -40,7 +40,7 @@ For Markdown integration, render citations as siblings of the note-bound text sp
 
 Changes to module, note, citation or upload controls require `scripts/ui-rendered.test.mjs` (included in `npm test`) and measurement/screenshot evidence via `SUPERVISOR_UI_EVIDENCE`. Reference mapping and explicitly outstanding comparisons: `docs/ui-reference.md`. The harness must load `buildWidget()` through `mountActivity`; its font, scoped CSS, theme and shared-control assertions protect against unstyled harness false positives.
 
-The gate now compares against independently captured `scripts/fixtures/support-controls.json` and `support-composer.json`, including primary/secondary pressed and focus states, keycaps, and composer focus. A rendered mutation check must reject a deliberate radius deviation. Reference capture provenance and reproduction are in `docs/ui-reference.md`. Database-backed notes/anchor/read-state checks should run with `SUPERVISOR_SEARCH_TEST_URL`, as in CI; record any unavailable database explicitly.
+The gate now compares against independently captured `scripts/fixtures/support-controls.json` and `support-composer.json`, including primary/secondary pressed and focus states, keycaps, and composer focus. At narrow and wide widths, note and written-answer actions align with the right edge below the focused field, including when editing a saved note. A rendered mutation check must reject a deliberate radius deviation. Reference capture provenance and reproduction are in `docs/ui-reference.md`. Database-backed notes/anchor/read-state checks should run with `SUPERVISOR_SEARCH_TEST_URL`, as in CI; record any unavailable database explicitly.
 
 ## Issue 34 interaction acceptance
 

@@ -167,7 +167,6 @@ main[data-modules] .citation-marker { display: inline-flex; align-items: center;
 @media (pointer: coarse) { main[data-modules] .citation-marker { width: 44px; min-width: 44px; min-height: 44px; } }
 main[data-modules] .ui-button[hidden] { display: none; }
 
-.note-editor .ui-toolbar { justify-content: flex-end; }
 
 /* Support Checkbox medium/emphasize-checked geometry; row owns interaction. */
 .choice-checkbox { display: grid; place-content: center; flex: 0 0 18px; height: 18px; box-sizing: border-box; border: 1px solid var(--line); border-radius: 4px; color: transparent; background: var(--surface); font-size: 13px; }
@@ -192,7 +191,6 @@ main[data-modules] .written-attempt p { margin: 0 0 12px; }
 .assessment { border: 1px solid var(--line); border-radius: 8px; padding: 12px; margin-block: 12px; background: var(--fill); }
 main[data-modules] .assessment p:last-child { margin-bottom: 0; }
 .ui-composer.written-input { background: var(--fill); --composer-focus: var(--focus); }
-.ui-toolbar.written-actions { justify-content: flex-end; margin-top: 8px; padding: 0; }
 .written-actions[hidden] { display: none; }
 
 /* The selectable note surface shares the submitted field’s text and scroll bounds. */

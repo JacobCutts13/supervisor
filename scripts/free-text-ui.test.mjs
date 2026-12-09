@@ -1,3 +1,4 @@
+import { checkComposerActions } from './composer-geometry.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright-core';
@@ -42,9 +43,7 @@ for (const width of [360,640]) for (const colorScheme of ['light','dark']) test(
   assert.equal(await frame.getByRole('heading',{name:/Your response/}).count(),0);
   assert.equal(await frame.getByRole('button',{name:/Ask tutor to mark|Reconnect feedback/}).count(),0);
  }
- const submit=frame.getByRole('button',{name:'Submit answer',exact:true});const before=await submit.boundingBox();const field=await input.boundingBox();
- assert.ok(before.y >= field.y + field.height);
- assert.ok(Math.abs(before.x + before.width - field.x - field.width) < 1);
+ const submit=frame.getByRole('button',{name:'Submit answer',exact:true});const before=await submit.boundingBox();await checkComposerActions(input, submit);
  const modifier=await input.evaluate(()=>/Mac|iPhone|iPad/.test(navigator.platform)?'⌘':'Ctrl');
  assert.deepEqual(await submit.locator('kbd').allTextContents(),[modifier,'↵']);
  await input.press(width===360?'Meta+Enter':'Control+Enter');await frame.locator('button[aria-busy=true]').waitFor();assert.equal((await submit.boundingBox()).width,before.width);assert.equal((await submit.boundingBox()).height,before.height);assert.equal(await submit.locator('.ui-button-content').evaluate(el=>getComputedStyle(el).opacity),'0');await frame.getByText('1 of 1 answered · 1 saving',{exact:true}).waitFor();assert.equal(await frame.getByText('Next module',{exact:true}).count(),0);

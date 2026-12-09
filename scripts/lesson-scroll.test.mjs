@@ -1,3 +1,4 @@
+import { checkComposerActions } from './composer-geometry.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright-core';
@@ -14,10 +15,10 @@ const modules = [
   ...['first','next'].map(id => ({id,type:'text',content:{rawText:source}})),
 ].map(m => ({...m,attempts:[],knowledgeSourceRefs:[]}));
 
-async function lesson(t, reducedMotion) {
+async function lesson(t, reducedMotion, width = 360) {
   const browser = await chromium.launch();
   t.after(() => browser.close());
-  const page = await browser.newPage({viewport:{width:360,height:800}, reducedMotion});
+  const page = await browser.newPage({viewport:{width,height:800}, reducedMotion});
   let release;
   const gate = new Promise(resolve => { release = resolve; });
   const result = {content:[],structuredContent:{modules,notes:[note],continuedModuleIds:['diagram']},_meta:{noteWidgetKey:'a'.repeat(64)}};
@@ -68,8 +69,8 @@ for (const motion of ['reduce','no-preference']) test('Continue directly reveals
   assert.ok((await page.evaluate(() => window.positions)).every(y => y === 500));
 });
 
-for (const keyboard of [true,false]) test('note post retains reading position via '+(keyboard?'keyboard':'click'),async t => {
-  const {page,frame,release} = await lesson(t,'no-preference');
+for (const width of [360,640]) for (const keyboard of [true,false]) test(width+'px note post retains reading position via '+(keyboard?'keyboard':'click'),async t => {
+  const {page,frame,release} = await lesson(t,'no-preference',width);
   const mark = frame.locator('mark').first();
   await mark.evaluate(el => el.scrollIntoView({block:'center'}));
   await mark.press('Enter');
@@ -85,6 +86,8 @@ for (const keyboard of [true,false]) test('note post retains reading position vi
     await edit.press('Enter');
     assert.equal(await box.inputValue(),'First note');
   }
+  await box.focus();
+  await checkComposerActions(box, frame.getByRole('button',{name:/Save/}), frame.getByRole('button',{name:'Cancel',exact:true}));
   await box.fill('A wrapped note '.repeat(8)+'\nSecond line.');
   await frame.locator('body').evaluate(sample);
   await page.evaluate(sample);

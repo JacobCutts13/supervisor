@@ -29,7 +29,7 @@ main[data-modules] .ui-button:disabled { color: var(--muted); background: var(--
 .ui-composer { border-radius: 8px; background: var(--surface); box-shadow: var(--elevation-xs); }
 .ui-composer:has(textarea:focus-visible) { box-shadow: 0 0 0 2px var(--composer-focus); }
 .ui-composer textarea { display: block; box-sizing: border-box; width: 100%; font: inherit; line-height: normal; padding: 8px; min-height: 60px; max-height: 30vh; field-sizing: content; resize: vertical; border: 0; outline: 0; border-radius: 8px; background: transparent; color: inherit; }
-.ui-toolbar { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 6px 6px; }
+.ui-toolbar { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; margin-top: 8px; }
 main[data-modules] .ui-toolbar .ui-button { margin: 0; }
 main[data-modules] kbd { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-width: 18px; height: 18px; padding: 0 2px; border: 1px solid var(--line); border-radius: 4px; font: var(--key-weight, 550) 11px/16px var(--font-sans, Inter), sans-serif; color: var(--muted); background: var(--key-background, var(--surface)); border-color: var(--key-border, var(--line)); opacity: 1; user-select: none; }
 main[data-modules] .primary kbd { background: transparent; color: inherit; border-color: var(--key-solid-border); }

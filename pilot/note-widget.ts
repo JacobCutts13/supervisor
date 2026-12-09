@@ -168,8 +168,8 @@ export function noteWidget(
       composer.className = "ui-composer";
       const toolbar = document.createElement("div");
       toolbar.className = "ui-toolbar";
-      composer.append(box, toolbar);
-      editor.append(composer);
+      composer.append(box);
+      editor.append(composer, toolbar);
       const status = document.createElement("span");
       status.setAttribute("role", "status");
       const submit = control(
