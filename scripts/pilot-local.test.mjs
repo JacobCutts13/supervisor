@@ -1036,7 +1036,7 @@ test("the original session shows feedback and appended work while the learner ty
   await call("create_modules",{sessionId,requestId:randomUUID(),modules:[question("Third direction")]});
   const saved = await call("show_session",{sessionId});
   const attempt = saved.modules[0].attempts[0];
-  await call("mark_attempt",{moduleId:modules[0].id,attemptId:attempt.id,assessment:{outcome:"correct",feedback:"It accelerates inward.",explanation:false}});
+  await call("mark_attempt",{moduleId:modules[0].id,attemptId:attempt.id,appendRequested:false,assessment:{outcome:"correct",feedback:"It accelerates inward.",explanation:false}});
   await frame.getByText("It accelerates inward.",{exact:true}).waitFor();
   assert.deepEqual(await second.evaluate(el=>[el===document.activeElement,el.value,el.selectionStart,el.selectionEnd,scrollY]),[true,"unfinished reasoning",3,9,before]);
   await second.press("Control+Enter");
@@ -1087,12 +1087,19 @@ test("resume preserves learner order, marking and optional adaptive work across 
   const work = replay.events.at(-1);
   assert.equal(work.payload.append,true);
   assert.equal(work.handled,false);
+  assert.equal((await call("mark_attempt",{moduleId:one,attemptId:a,assessment})).requestId,work.requestId);
+  await assert.rejects(call("create_modules",{sessionId,requestId:randomUUID(),modules:[question("Different wording")]}));
   const append = {sessionId,requestId:work.requestId,modules:[question("Adaptive follow-up")]};
   await assert.rejects(call("create_modules",append));
   assert.equal((await poll()).events.at(-1).handled,true);
   interrupt = false;
   assert.equal((await call("create_modules",append)).modules.length,3);
+  await assert.rejects(call("mark_attempt",{moduleId:two,attemptId:b,assessment}));
+  await call("mark_attempt",{moduleId:two,attemptId:b,assessment,appendRequested:false});
   await call("mark_attempt",{moduleId:two,attemptId:b,assessment});
+  await assert.rejects(call("create_modules",{...append,requestId:randomUUID()}));
+  await assert.rejects(call("create_modules",{...append,modules:[question("Reworded retry")],requestId:randomUUID()}));
+  assert.equal((await call("create_modules",{...append,requestId:randomUUID(),independent:true})).modules.length,4);
   assert.equal((await poll()).events.filter(e=>e.payload.append).length,1);
 });
 
