@@ -414,7 +414,7 @@ test("choice actions wrap and retain the saved grade across host theme changes",
     const frame = await mountActivity(page, (await client.readResource({ uri: "ui://supervisor/modules.html" })).contents[0].text,
       {}, await client.snapshot({}), request => client.callTool(request), undefined, { theme: initialTheme });
     await page.locator("iframe").evaluate((element, width) => element.style.width = width + "px", width);
-    const background = { dark: "rgb(26, 25, 27)", light: "rgb(255, 255, 255)" };
+    const background = { dark: "rgb(25, 35, 51)", light: "rgb(255, 255, 255)" };
     const row = frame.locator("[role=button]").first();
     const checkTheme = async theme => {
       await frame.locator('html[data-theme="' + theme + '"]').waitFor();
@@ -573,23 +573,9 @@ test("select the second passage, save a note, then reopen the agent reply in a f
   await reopened.locator("mark").nth(1).waitFor();
   const bare = (await fresh.snapshot({moduleId})).notes.find(n => n.start === 0);
   assert.deepEqual([bare.messages.length,bare.unread],[0,false]);
-  const overlapId = randomUUID();
-  await fresh("save_note",{widgetKey:created._meta.noteWidgetKey,noteId:overlapId,
-    passage:{moduleId,field:note.field,start:6,end:14,quote:"it. Stud"}});
-  for (const noteId of [overlapId,note.id]) {
-    await fresh("save_note",{widgetKey:created._meta.noteWidgetKey,noteId,message:{id:randomUUID(),body:"Another question."}});
-    const eventCursor = (await sessionEvents()).events.filter(e => e.payload.noteId === noteId).at(-1).cursor;
-    await fresh(replyTool.name,{noteId,eventCursor,message:{id:randomUUID(),body:"Another reply."}});
-  }
-  const overlapping = await fresh.client.snapshot({moduleId});
-  const {frame: overlapFrame} = await open(fresh.client,overlapping,"light");
-  const shared = overlapFrame.locator("mark").filter({hasText:/^Stud$/});
-  await shared.press("Enter");
-  const firstId = await shared.getAttribute("data-note");
-  const afterRead = async () => (await fresh.snapshot({moduleId})).notes.find(n => n.id === firstId);
-  for (let i=0; i<100 && (await afterRead()).unread; i++) await new Promise(resolve => setTimeout(resolve,20));
-  assert.equal((await afterRead()).unread,false);
-  assert.ok(await shared.evaluate(mark => mark.classList.contains("unread")));
+  await assert.rejects(fresh("save_note",{widgetKey:created._meta.noteWidgetKey,noteId:randomUUID(),
+    passage:{moduleId,field:note.field,start:6,end:14,quote:"it. Stud"}}), /already has a note/);
+  assert.equal((await fresh.snapshot({moduleId})).notes.length,2);
   assert.ok(await text.evaluate(el => el.ownerDocument.documentElement.scrollWidth <= innerWidth));
 });
 

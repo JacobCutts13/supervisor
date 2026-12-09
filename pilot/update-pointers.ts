@@ -164,7 +164,7 @@ export function updatePointers(root: HTMLElement, state: () => { modules: Presen
       button.hidden = !group.length;
       const label = group.length + (group.length === 1 ? " unread reply" : " unread replies");
       button.setAttribute("aria-label", label + " " + direction);
-      button.querySelector(".ui-label")!.textContent = label;
+      button.title = label + " " + direction;
     }
     back.hidden = !restore;
   }

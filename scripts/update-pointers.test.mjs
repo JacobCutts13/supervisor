@@ -31,6 +31,10 @@ test("grouped updates navigate to a reply and restore the written draft in a cli
   const topButton = await above.boundingBox();
   const bottomButton = await frame.getByRole("button",{name:"1 unread reply below"}).boundingBox();
   assert.ok(topButton.y < bottomButton.y);
+  const lesson = await page.locator("iframe").boundingBox();
+  for (const button of [topButton, bottomButton])
+    assert.ok(Math.abs(button.x + button.width / 2 - lesson.x - lesson.width / 2) < 2);
+  assert.equal(await above.innerText(), "");
   await above.press("Enter");
   await frame.locator('[data-message-id="reply"] p:focus').waitFor();
   await page.locator("iframe").evaluate(el=>{el.style.transform="translateY(1200px)";});

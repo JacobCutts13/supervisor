@@ -11,7 +11,7 @@ for (const width of [360,640]) for (const theme of ['light','dark']) {
     page.setDefaultTimeout(5000);
     const notes = [], writes = [];
     const modules = [
-      {id:'s',type:'text',content:{rawText:'# Heading\n\nStudy **it**. The [cat](https://example.org "animal")s sleep.\n\n- List item'},knowledgeSourceRefs:[],attempts:[]},
+      {id:'s',type:'text',content:{rawText:'# Opening\n\n# Heading\n\nStudy **it**. The [cat](https://example.org "animal")s sleep.\n\n- List item'},knowledgeSourceRefs:[],attempts:[]},
       {id:'q',type:'multipleChoice',content:{prompt:'Which **answer**?',choices:['First **choice**','Second choice']},knowledgeSourceRefs:[],attempts:[{id:'a',choiceIndices:[0],correctIndices:[0],correct:true,rationale:'Because **evidence**.'}]},
     ];
     const snapshot = () => ({content:[],structuredContent:{modules,notes,continuedModuleIds:['s','q']},_meta:{noteWidgetKey:'a'.repeat(64)}});
@@ -76,6 +76,8 @@ test('overlapping unread notes preview without acknowledging, preserve drafts an
   });
   const mark=frame.locator('mark').first();await mark.hover();
   await frame.getByRole('tooltip').waitFor();assert.equal(acknowledgements,0);
+  assert.equal(await frame.getByRole('tooltip').textContent(),'First reply');
+  assert.equal(await mark.getAttribute('title'),null,'the browser must not overlay a second tooltip');
   await frame.getByRole('tooltip').hover();assert.equal(await frame.getByRole('tooltip').isVisible(),true);
   await mark.press('Enter');await frame.getByRole('textbox').waitFor();
   assert.equal(acknowledgements,0);

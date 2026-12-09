@@ -14,7 +14,12 @@ async function measured(locator, fields) {
   return locator.evaluate((el, fields) => { const s = getComputedStyle(el); return Object.fromEntries(fields.map(k => [k, s[k]])); }, fields);
 }
 function compare(actual, expected, fields, context) {
-  assert.deepEqual(actual, Object.fromEntries(fields.map(k => [k, expected[k]])), context);
+  // Support-app supplies the geometry and elevation. Supervisor supplies the Cobalt colours.
+  for (const field of fields) {
+    if (field.endsWith('Color') || field === 'color') continue;
+    const geometry = value => field === 'boxShadow' ? value.replace(/rgba?\([^)]*\)/g, 'colour') : value;
+    assert.equal(geometry(actual[field]), geometry(expected[field]), context + ' ' + field);
+  }
 }
 async function compareButton(page, button, expected) {
   await button.evaluate(el => el.blur());
@@ -93,6 +98,8 @@ for (const width of [360, 640]) for (const theme of ['light', 'dark']) {
     assert.deepEqual(geometry, { height: 28, radius: '6px', padding: '5px 8px 5px 6px', keyHeight: '18px', keySize: '11px' });
     await compareButton(page, save, reference[theme].Primary);
     await compareButton(page, frame.getByRole('button', { name: 'Cancel', exact: true }), reference[theme].Secondary);
+    assert.equal(await citation.evaluate(el => getComputedStyle(el).color),
+      theme === 'light' ? 'rgb(36, 88, 196)' : 'rgb(152, 186, 255)', 'Cobalt citation colour');
     const normal = await save.evaluate(el => getComputedStyle(el).backgroundColor);
     await save.hover();
     assert.notEqual(await save.evaluate(el => getComputedStyle(el).backgroundColor), normal);
