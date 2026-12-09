@@ -11,7 +11,7 @@ export function mergeWrittenAttempts(current: Attempt[], saved: Attempt[]) {
     return !attempt.assessment && known?.assessment ? { ...attempt, assessment: known.assessment } : attempt;
   });
 }
-export function freeTextWidget(app: App, write: (request: Parameters<App["callServerTool"]>[0]) => Promise<Awaited<ReturnType<App["callServerTool"]>>>, changed: (moduleId: string, saving: boolean, failed: boolean) => void, annotate: (element: HTMLElement, moduleId: string, field: string) => void, notesSignature: () => string) {
+export function freeTextWidget(app: App, write: (request: Parameters<App["callServerTool"]>[0]) => Promise<Awaited<ReturnType<App["callServerTool"]>>>, changed: (moduleId: string, saving: boolean, failed: boolean) => void, annotate: (element: HTMLElement, moduleId: string, field: string) => void, notesSignature: () => string, sessionActive: () => boolean) {
   const views = new Map<string, { element: HTMLElement; update: (module: FreeText) => void }>();
   return (module: FreeText) => {
     const existing = views.get(module.id);
@@ -58,6 +58,7 @@ export function freeTextWidget(app: App, write: (request: Parameters<App["callSe
     element.append(history, toolbar, status, retryButton);
     const messaging = moduleMessaging(app);
     async function ask(attempt: Attempt) {
+      if (sessionActive()) { status.textContent = "Answer saved. Feedback pending."; return; }
       const latest = current.attempts.at(-1);
       if (latest?.id !== attempt.id || latest.assessment) return;
       waiting = attempt.id;
@@ -124,7 +125,7 @@ export function freeTextWidget(app: App, write: (request: Parameters<App["callSe
       setButtonLoading(submit, busy);
       submit.disabled = busy || !editable?.input.value.trim();
       if (!editable && latest && !latest.assessment && !busy && !retry && !status.textContent)
-        status.textContent = "Ask your tutor in chat to mark this saved answer.";
+        status.textContent = sessionActive() ? "Answer saved. Feedback pending." : "Ask your tutor in chat to mark this saved answer.";
     }
     async function send() {
       if (inFlight || !editable || editable.input.disabled || !editable.input.value.trim()) return;

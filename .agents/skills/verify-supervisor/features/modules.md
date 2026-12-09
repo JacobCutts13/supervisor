@@ -6,7 +6,7 @@ Ask for study modules. A new batch reveals its first module only. Choose **Conti
 
 Written answers and follow-ups show “Write your answer…” inside the empty field. Screen readers identify the field as “Your answer” or “Your follow-up response” while typing.
 
-Completing the final module requests another batch only once. If the host refuses or cannot confirm delivery, continue in chat. Reopening and retrying an uncertain save never automatically resend a host message. There is no fixed question count or teaching policy.
+For a session card the active tutor can append modules while the learner works. A cached legacy card still uses host messaging when it reaches the end. Reopening and retrying an uncertain save never automatically resend a host message. There is no fixed question count or teaching policy.
 
 ## Driving it with the harness
 

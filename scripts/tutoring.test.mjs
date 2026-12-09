@@ -32,7 +32,7 @@ test("HTTP and Desktop relay clients receive the same tutoring policy", async t 
   const instructions = direct.getInstructions();
   assert.match(instructions, /ONE at a time/);
   assert.match(instructions, /2–3 failed probes/);
-  assert.match(instructions, /user must press Send/);
+  assert.match(instructions, /poll_session_events/);
   const relay = createRelay(direct);
   const desktop = new Client({ name: "desktop-host", version: "1" });
   const [local, remote] = InMemoryTransport.createLinkedPair();

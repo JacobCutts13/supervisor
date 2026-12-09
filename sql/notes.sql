@@ -25,4 +25,17 @@ CREATE TABLE IF NOT EXISTS note_messages (
   FOREIGN KEY (user_id, note_id) REFERENCES notes (user_id, id) ON DELETE CASCADE
 );
 
+
+CREATE TABLE IF NOT EXISTS session_events (
+  user_id text NOT NULL,
+  session_id uuid NOT NULL,
+  position bigint GENERATED ALWAYS AS IDENTITY,
+  event_key text,
+  payload jsonb NOT NULL,
+  request_id uuid NOT NULL DEFAULT gen_random_uuid(),
+  handled boolean NOT NULL DEFAULT false,
+  PRIMARY KEY (user_id, session_id, position),
+  UNIQUE (user_id, session_id, event_key)
+);
+
 COMMIT;

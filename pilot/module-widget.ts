@@ -70,6 +70,11 @@ export function mountModules(
 
   const notices = new Map<string, string>();
   let modules: PresentedModule[] = [];
+  let sessionId: string | undefined;
+  let revision = 0;
+  let sessionVersion: string | undefined;
+  let snapshotSignature = "";
+  let refreshScheduled = false;
   let notes: Note[] = [];
   let continued = new Set<string>();
   const continuing = new Set<string>();
@@ -98,6 +103,7 @@ export function mountModules(
       if (!saved?.attempts.some(attempt => attempt.id === expected)) throw Error("Could not confirm the saved answer.");
     }
     if (typeof response._meta?.attemptEvents === "string") grants.set(moduleId, response._meta.attemptEvents);
+    revision++;
     slot.complete();
     writeSlots.delete(key);
     return response;
@@ -106,7 +112,7 @@ export function mountModules(
     if (saving) pending.add(moduleId); else pending.delete(moduleId);
     if (failed) failures.set(moduleId, "Could not confirm the saved answer."); else failures.delete(moduleId);
     render();
-  }, (element, moduleId, field) => passage(element, moduleId, field), () => JSON.stringify(notes));
+  }, (element, moduleId, field) => passage(element, moduleId, field), () => JSON.stringify(notes), () => Boolean(sessionId));
   const savedAnswers = new Set<string>();
   const optimisticAttempts = new Map<string, string>();
   const waitingForFeedback = new Set<string>();
@@ -126,6 +132,7 @@ export function mountModules(
         throw Error("Could not save. Reopen the note and try again.");
       const updated = response.structuredContent?.note as Note | undefined;
       if (!updated) throw Error("Could not confirm the saved note.");
+      revision++;
       notes = [...notes.filter((n) => n.id !== updated.id), updated];
       return updated;
     },
@@ -178,6 +185,7 @@ export function mountModules(
     stream.source.close();
   }
   function syncStreams() {
+    if (sessionId) return;
     const needed = new Set<string>();
     const active = new Set<string>();
     for (const module of modules) {
@@ -308,7 +316,7 @@ export function mountModules(
   const selections = new Map<string, number[]>();
   const pending = new Set<string>();
   const failures = new Map<string, string>();
-  function apply(snapshot: Record<string, unknown> | undefined, rawText?: unknown) {
+  function apply(snapshot: Record<string, unknown> | undefined, rawText?: unknown, refresh = false) {
     if (!Array.isArray(snapshot?.modules)) return false;
     if (Array.isArray(snapshot.continuedModuleIds))
       continued = new Set([
@@ -330,7 +338,7 @@ export function mountModules(
         ? current
         : incoming;
     });
-    render();
+    render(undefined, refresh);
     return true;
   }
   function button(label: string, parent: HTMLElement, onClick: () => void) {
@@ -380,17 +388,31 @@ export function mountModules(
       target.scrollIntoView({ behavior: "instant", block: "start" });
     }
   }
-  function render(focusModuleId?: string) {
+  function render(focusModuleId?: string, refresh = false) {
+    let retained: HTMLElement | null = null;
     syncStreams();
     if (passageInteractionActive()) {
       if (deferredRender === undefined) deferredRender = setTimeout(() => {
         deferredRender = undefined;
         if (root.isConnected) render();
       }, 100);
-      return;
+      if (!refresh) return;
+      const editor = root.querySelector<HTMLElement>(".note-editor:not([hidden])");
+      retained = editor?.closest("article") ?? window.getSelection()?.anchorNode?.parentElement?.closest("article") ?? null;
+      if (!retained) return;
+      const thread = notes.find(n => n.id === editor?.dataset.noteId);
+      if (editor && thread) {
+        for (const entry of thread.messages.filter(m => m.author === "agent")) {
+          if (editor.querySelector('[data-message-id="' + entry.id + '"]')) continue;
+          const line = document.createElement("p");
+          line.dataset.messageId = entry.id;
+          line.textContent = "Agent · " + entry.body;
+          editor.insertBefore(line, editor.querySelector(".ui-composer"));
+        }
+      }
     }
-    if (deferredRender !== undefined) clearTimeout(deferredRender);
-    deferredRender = undefined;
+    if (!retained && deferredRender !== undefined) clearTimeout(deferredRender);
+    if (!retained) deferredRender = undefined;
     const active = document.hasFocus() ? document.activeElement : null;
     const scroll = { x: window.scrollX, y: window.scrollY };
     const selection = active instanceof HTMLTextAreaElement ? [active.selectionStart, active.selectionEnd] : undefined;
@@ -426,6 +448,10 @@ export function mountModules(
     const visible =
       currentIndex < 0 ? modules : modules.slice(0, currentIndex + 1);
     for (const module of visible) {
+      if (retained?.querySelector("[data-module-id]")?.getAttribute("data-module-id") === module.id) {
+        contents.append(document.createComment("Retain the active passage"));
+        continue;
+      }
       const card = document.createElement("section");
       card.dataset.moduleId = module.id;
       card.tabIndex = -1;
@@ -657,7 +683,7 @@ export function mountModules(
       }
       if (
         reading ||
-        ((module.type !== "freeText" || (module.attempts.at(-1)?.assessment && !module.attempts.at(-1)?.assessment?.followUp)) && module.attempts.length > 0 &&
+        ((sessionId || module.type !== "freeText" || (module.attempts.at(-1)?.assessment && !module.attempts.at(-1)?.assessment?.followUp)) && module.attempts.length > 0 &&
           !pending.has(module.id) &&
           !failures.has(module.id))
       ) {
@@ -690,7 +716,7 @@ export function mountModules(
               continued.add(module.id);
               notices.delete(module.id);
               progressRetries.delete(module.id);
-              if (!next && advance.dataset.resume !== "true") {
+              if (!next && !sessionId && advance.dataset.resume !== "true") {
                 await writes;
                 if (pending.size || failures.size) throw Error();
                 notices.set(module.id, "Requesting the next modules…");
@@ -743,7 +769,7 @@ export function mountModules(
           footer.textContent =
             pending.size || failures.size || continuing.size || progressRetries.size
               ? "Saving progress must finish before continuing in chat."
-              : "These modules are complete. Continue in chat when you are ready.";
+              : sessionId ? "Progress saved." : "These modules are complete. Continue in chat when you are ready.";
           card.append(footer);
         }
       }
@@ -777,7 +803,15 @@ export function mountModules(
       }
       citationPassage.after(citations(app, module.knowledgeSourceRefs, evidencePreviews.get(module.id), evidenceUrls.get(module.id)));
     }
-    root.replaceChildren(contents);
+    if (retained) {
+      // Never detach the passage holding a selection or the open note composer.
+      for (const child of Array.from(root.children)) if (child !== retained) child.remove();
+      let before = true;
+      for (const child of Array.from(contents.childNodes)) {
+        if (child.nodeType === Node.COMMENT_NODE) before = false;
+        else root.insertBefore(child, before ? retained : null);
+      }
+    } else root.replaceChildren(contents);
     updateDiagramControls();
     focusTarget?.focus();
     if (!focusModuleId && active instanceof HTMLElement && active.isConnected) {
@@ -790,7 +824,32 @@ export function mountModules(
       if (target instanceof HTMLElement && target.tagName === active?.tagName && target.textContent === active.textContent) target.focus({ preventScroll: true });
     }
   }
+  async function refreshSession() {
+    try {
+      if (!sessionId || document.hidden || !root.isConnected) return;
+      const id = sessionId;
+      const startedAtRevision = revision;
+      const response = await app.callServerTool({ name: "show_session", arguments: { sessionId: id, version: sessionVersion } });
+      if (startedAtRevision !== revision || id !== sessionId || response.isError || !response.structuredContent) return;
+      if (!Array.isArray(response.structuredContent.modules)) return;
+      if (pending.size || continuing.size || optimisticAttempts.size) return;
+      sessionVersion = typeof response._meta?.version === "string" ? response._meta.version : undefined;
+      const signature = JSON.stringify(response.structuredContent);
+      if (signature === snapshotSignature) return;
+      rememberLinks(response._meta);
+      apply(response.structuredContent, response._meta?.rawText, true);
+      snapshotSignature = signature;
+    } catch { /* Reconnect on the next refresh. */ }
+    finally { if (root.isConnected && sessionId) setTimeout(refreshSession, 6000); }
+  }
   app.ontoolresult = (r) => {
+    revision++;
+    if (r._meta?.polling && typeof r.structuredContent?.sessionId === "string") {
+      sessionVersion = undefined;
+      sessionId = r.structuredContent.sessionId;
+      snapshotSignature = JSON.stringify(r.structuredContent);
+      if (!refreshScheduled) { refreshScheduled = true; setTimeout(refreshSession, 6000); }
+    }
     rememberLinks(r._meta);
     if (Array.isArray(r.structuredContent?.modules)) {
       grants.clear();

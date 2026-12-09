@@ -138,6 +138,7 @@ export function noteWidget(
       ]);
       const id = note?.id ?? ids.get(key) ?? crypto.randomUUID();
       ids.set(key, id);
+      editor.dataset.noteId = id;
       const messageId =
         edit?.id ?? ids.get(key + ":message") ?? crypto.randomUUID();
       ids.set(key + ":message", messageId);
@@ -146,6 +147,7 @@ export function noteWidget(
       editor.append(quote);
       for (const entry of note?.messages ?? []) {
         const line = document.createElement("p");
+        line.dataset.messageId = entry.id;
         line.textContent =
           (entry.author === "agent" ? "Agent · " : "You · ") + entry.body;
         editor.append(line);

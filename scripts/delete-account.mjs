@@ -24,6 +24,7 @@ export async function eraseSearchData(sql, userId) {
   const { table, column } = await documentChunks(sql);
   await sql.begin(async tx => {
     await tx`delete from feedback where user_id = ${userId}`;
+    await tx`delete from session_events where user_id = ${userId}`;
     await tx`delete from notes where user_id = ${userId}`;
     await tx`delete from ${tx(table)} where ${tx(column)} = ${userId}`;
   });

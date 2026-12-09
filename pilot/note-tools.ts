@@ -1,4 +1,4 @@
-import { timingSafeEqual } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
@@ -71,9 +71,17 @@ export function registerNoteTools(
       _meta: { ui: { visibility: ["model"] } },
       inputSchema: {
         noteId: z.uuid(),
+        eventCursor: z.number().int().positive().optional(),
         message: message.omit({ previousBody: true }),
       },
     },
-    async ({ noteId, message }) => result(await notes.reply(noteId, message)),
+    async ({ noteId, message, eventCursor }) => {
+      // Replaying an event from a fresh host must address the same reply.
+      if (eventCursor !== undefined) {
+        const hex = createHash("sha256").update(noteId + "/" + eventCursor).digest("hex");
+        message = { ...message, id: [hex.slice(0,8), hex.slice(8,12), "8" + hex.slice(13,16), "a" + hex.slice(17,20), hex.slice(20,32)].join("-") };
+      }
+      return result(await notes.reply(noteId, message, (await store.load()).session.modules, eventCursor));
+    },
   );
 }

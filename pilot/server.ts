@@ -84,7 +84,7 @@ export function createServer(
       title: "Save an answer",
       annotations: { openWorldHint: false, title: "Save an answer", idempotentHint: true, readOnlyHint: false, destructiveHint: true },
       description:
-        "Records text module completion or a multipleChoice/freeText answer and returns the saved attempt. Written answers require host marking before progression.",
+        "Records text module completion or a multipleChoice/freeText answer and returns the saved attempt. The host marks saved written answers with mark_attempt.",
       inputSchema: {
         ...legacyAnswer.partial().shape,
         ...moduleAnswer.partial().shape,
