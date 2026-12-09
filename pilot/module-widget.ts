@@ -111,15 +111,12 @@ export function mountModules(
   }
   const submissions = new Map<string, { navigation: number; scroll: number; next?: string }>();
   const freeText = freeTextWidget(app, write, (moduleId, saving, failed) => {
-    const focusedModule = document.activeElement?.closest<HTMLElement>("[data-module-id]")?.dataset.moduleId;
     if (saving) submissions.set(moduleId, { navigation, scroll: scrollY, next: modules[modules.findIndex(m => m.id === moduleId) + 1]?.id });
     if (!saving && !failed) continued.add(moduleId);
     if (saving) pending.add(moduleId); else pending.delete(moduleId);
     if (failed) failures.set(moduleId, "Could not confirm the saved answer."); else failures.delete(moduleId);
     render();
-    const submitted = submissions.get(moduleId);
-    if (!saving) submissions.delete(moduleId);
-    if (!saving && !failed && submitted?.next && (!focusedModule || focusedModule === moduleId) && navigation === submitted.navigation && Math.abs(scrollY - submitted.scroll) < 2 && !document.hidden && !passageInteractionActive()) revealModule(submitted.next, "heading");
+    if (failed) submissions.delete(moduleId);
   }, (element, moduleId, field) => passage(element, moduleId, field), () => JSON.stringify(notes), () => Boolean(sessionId), () => widgetKey);
   const optimisticAttempts = new Map<string, string>();
   let navigation = 0;
@@ -476,7 +473,7 @@ export function mountModules(
     const saving = questions.filter(q => pending.has(q.id)).length;
     const failed = questions.filter(q => failures.has(q.id)).length;
     progressText += [saving && `${saving} saving`, failed && `${failed} not confirmed`].filter(Boolean).map(text => " · " + text).join("");
-    const currentIndex = modules.findIndex((m) => !continued.has(m.id));
+    const currentIndex = modules.findIndex(m => !continued.has(m.id) || (submissions.has(m.id) && !m.attempts.at(-1)?.assessment));
     const visible =
       currentIndex < 0 ? modules : modules.slice(0, currentIndex + 1);
     for (const module of visible) {
@@ -808,6 +805,12 @@ export function mountModules(
       let target: Element | undefined | null = root.querySelector('[data-module-id="' + activeCard.dataset.moduleId + '"]');
       for (const index of focusPath) target = target?.children[index];
       if (target instanceof HTMLElement && target.tagName === active?.tagName && target.textContent === active.textContent) target.focus({ preventScroll: true });
+    }
+    for (const [moduleId, submitted] of submissions) {
+      if (pending.has(moduleId) || !modules.find(m => m.id === moduleId)?.attempts.at(-1)?.assessment) continue;
+      submissions.delete(moduleId);
+      const focusedModule = document.activeElement?.closest<HTMLElement>("[data-module-id]")?.dataset.moduleId;
+      if (submitted.next && (!focusedModule || focusedModule === moduleId) && navigation === submitted.navigation && Math.abs(scrollY - submitted.scroll) < 2 && !document.hidden && !passageInteractionActive()) revealModule(submitted.next, "heading");
     }
   }
   async function refreshSession() {

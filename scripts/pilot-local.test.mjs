@@ -1026,9 +1026,14 @@ test("the original session shows feedback and appended work while the learner ty
   const first = frame.getByRole("textbox",{name:"Your answer",exact:true}).first();
   await first.fill("Inward");
   await first.press("Control+Enter");
-  await frame.getByRole("status").filter({hasText:"Awaiting feedback"}).waitFor();
+  await frame.getByRole("button",{name:"Awaiting feedback"}).waitFor();
   if (process.env.SUPERVISOR_MARK_EVIDENCE) await page.screenshot({path:process.env.SUPERVISOR_MARK_EVIDENCE+"/session-pending.png"});
   const second = frame.locator('[data-module-id="'+modules[1].id+'"] textarea');
+  assert.equal(await second.count(),0);
+  const saved = await call("show_session",{sessionId});
+  const attempt = saved.modules[0].attempts[0];
+  await call("mark_attempt",{moduleId:modules[0].id,attemptId:attempt.id,assessment:{outcome:"correct",feedback:"It accelerates inward.",explanation:false}});
+  await frame.getByText("It accelerates inward.",{exact:true}).waitFor();
   await second.fill("unfinished reasoning");
   const before = await second.evaluate(el => {
     el.setSelectionRange(3,9);
@@ -1036,12 +1041,11 @@ test("the original session shows feedback and appended work while the learner ty
     return window.scrollY;
   });
   await call("create_modules",{sessionId,requestId:randomUUID(),modules:[question("Third direction")]});
-  const saved = await call("show_session",{sessionId});
-  const attempt = saved.modules[0].attempts[0];
-  await call("mark_attempt",{moduleId:modules[0].id,attemptId:attempt.id,assessment:{outcome:"correct",feedback:"It accelerates inward.",explanation:false}});
-  await frame.getByText("It accelerates inward.",{exact:true}).waitFor();
   assert.deepEqual(await second.evaluate(el=>[el===document.activeElement,el.value,el.selectionStart,el.selectionEnd,scrollY]),[true,"unfinished reasoning",3,9,before]);
   await second.press("Control+Enter");
+  await frame.getByRole("button",{name:"Awaiting feedback"}).waitFor();
+  const secondSaved = await call("show_session",{sessionId});
+  await call("mark_attempt",{moduleId:modules[1].id,attemptId:secondSaved.modules[1].attempts[0].id,assessment:{outcome:"partial",feedback:"Keep working on this.",explanation:false}});
   await frame.getByText("Third direction",{exact:true}).waitFor();
   await frame.locator("mark").first().click();
   const box = frame.getByRole("textbox",{name:"Reply to thread"});
