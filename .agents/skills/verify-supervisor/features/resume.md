@@ -2,7 +2,7 @@
 
 Start a lesson with `create_modules`. Give each deliberate creation a fresh requestId and retry with the same arguments. Append with its sessionId. Reopen with `show_session` to recover the module order, saved answers, reveal position and notes. A learner can continue after submitting a written answer while the tutor assesses it.
 
-An active tutor calls `poll_session_events` from cursor zero, processes each event, then advances to the returned cursor. Replay includes the saved message and recent thread, or the answer and question criteria. Mark with the exact attempt ID and reply with the note ID and event cursor. A visible session card checks for changes every six seconds. Host polling stops after five consecutive empty waits. A later host turn can replay work saved during that pause.
+An active tutor calls `poll_session_events` from cursor zero, processes each event, then advances to the returned cursor. Replay includes the saved message and recent thread, or the answer and question criteria. Mark with the exact attempt ID and reply with the note ID and event cursor. A visible session card checks for changes every six seconds. Stop immediately on explicit stop or cancellation. End the turn after five consecutive successful empty waits. On a transient connection error or transport timeout, retry once with the same sessionId and cursor. A failed poll does not count as an empty wait. If the retry fails, say polling paused and end the turn. On resume replay from cursor 0. A later host turn can replay work saved during that pause.
 
 ## Repeat the checks
 

@@ -1,3 +1,4 @@
+import { pollingInstructions } from "./tutoring.js";
 import { referenceSavedText } from "./saved-module.js";
 import { visualizerSteps } from "./visualizer.js";
 import { BlobPreconditionFailedError } from "@vercel/blob";
@@ -245,10 +246,9 @@ export function registerModuleTools(
   access?: SourceAccess,
 ) {
   const meta = { ui: { resourceUri } };
-  const guidance = "Quietly call poll_session_events from cursor 0, act on saved learner work, then advance the cursor. Wait for each poll to return before starting the next. Use the default wait during pauses. Stop on request or after five consecutive empty waits; replay on resume.";
   async function show(batch: ModuleBatch, session: Session, pages = access?.readPages, notes?: Awaited<ReturnType<typeof loadNotes>>) {
     const response = await result(batch.modules, session, access, pages, notes);
-    const snapshot = { ...response.structuredContent, sessionId: batch.sessionId, instructions: access?.userId && process.env.DATABASE_URL ? guidance : "Session saved. Live tutor polling requires PostgreSQL." };
+    const snapshot = { ...response.structuredContent, sessionId: batch.sessionId, instructions: access?.userId && process.env.DATABASE_URL ? pollingInstructions : "Session saved. Live tutor polling requires PostgreSQL." };
     return { ...response, _meta: { ...response._meta, polling: Boolean(access?.userId && process.env.DATABASE_URL) }, structuredContent: snapshot, content: [{ type: "text" as const, text: JSON.stringify(snapshot) }] };
   }
   registerAppTool(server, "show_session", {
@@ -273,7 +273,7 @@ export function registerModuleTools(
     return { ...response, _meta: { ...response._meta, version: current } };
   });
   registerAppTool(server, "poll_session_events", {
-    annotations: { title: "Poll session events", readOnlyHint: true, openWorldHint: false }, _meta: { ui: { visibility: ["model"] } }, description: guidance, inputSchema: { sessionId: z.uuid(), cursor: z.number().int().nonnegative().default(0), waitMs: z.number().int().min(0).max(20000).default(15000) },
+    annotations: { title: "Poll session events", readOnlyHint: true, openWorldHint: false }, _meta: { ui: { visibility: ["model"] } }, description: pollingInstructions, inputSchema: { sessionId: z.uuid(), cursor: z.number().int().nonnegative().default(0), waitMs: z.number().int().min(0).max(20000).default(15000) },
   }, async ({ sessionId, cursor, waitMs }, { signal }) => {
     const userId = access?.userId;
     if (!userId) throw Error("Session unavailable.");
@@ -312,7 +312,7 @@ export function registerModuleTools(
         const response = await result([module!], saved, access);
         if (!batch.sessionId || !access?.userId || !process.env.DATABASE_URL) return response;
         const snapshot = { ...response.structuredContent, sessionId: batch.sessionId,
-          instructions: "Mark saved. Resume poll_session_events for this session at your last cursor now. Mark new written attempts and reply to notes without asking the learner to send a chat message. Use the default wait, one poll at a time. Stop on request or after five consecutive empty waits." };
+          instructions: "Mark saved. Resume poll_session_events for this session at your last cursor now. Mark new written attempts and reply to notes without asking the learner to send a chat message. Follow the poll_session_events retry, idle and cancellation instructions." };
         return { ...response, structuredContent: snapshot, content: [{type: "text" as const, text: JSON.stringify(snapshot)}] };
       }
       if (attempt.assessment) {
