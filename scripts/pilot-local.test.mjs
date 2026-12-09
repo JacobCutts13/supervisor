@@ -328,9 +328,11 @@ test("Continue reveals one module, survives lost replies and host result deliver
   const browser = await chromium.launch();
   t.after(() => browser.close());
   const messages = [];
+  const firstQuestionContinued = Promise.withResolvers();
   let loseContinue = true, loseAnswer = true;
   const forward = async request => {
     const result = await client.callTool(request);
+    if (request.arguments.continue && request.arguments.moduleId === ids[1] && !result.isError) firstQuestionContinued.resolve();
     if (request.arguments.continue && loseContinue) { loseContinue = false; throw Error("Lost saved response"); }
     if (request.arguments.choiceIndices && loseAnswer) { loseAnswer = false; throw Error("Lost saved answer"); }
     return result;
@@ -364,6 +366,7 @@ test("Continue reveals one module, survives lost replies and host result deliver
   assert.equal((await call.snapshot({ moduleId: ids[1] })).modules[0].attempts.length, 1);
   assert.equal(messages.length, 0);
   await frame.getByRole("button", { name: "Continue →", exact: true }).click();
+  await firstQuestionContinued.promise;
   const fresh = await connect();
   const reopened = await open(await fresh.client.snapshot({}));
   await reopened.frame.getByText("Answer: A. Saved feedback.").waitFor();
@@ -947,6 +950,23 @@ test("visualizer stores exact source, replays Continue and validates the whole b
   assert.equal((await fresh("answer_question",args)).modules[0].attempts.length,1);
   const other = await (await learner(t, access)).connect();
   await assert.rejects(other("answer_question",args),/unavailable/i);
+});
+
+test("a completion adds one targeted question even when a resumed tutor phrases it differently", async t => {
+  const {connect} = await learner(t, {validateRefs: async () => {}, evidenceUrl: () => null});
+  const call = await connect();
+  const ref = {knowledgeSourceId: randomUUID()};
+  const question = prompt => ({type: "freeText", content: {prompt, criteria: "Explain the prediction"}, knowledgeSourceRefs: [ref]});
+  const {sessionId, modules: [first]} = await call("create_modules", {modules: [question("Predict what happens after release.")]});
+  const next = {sessionId, requestId: first.id, modules: [question("At release, what sideways speed does the spanner already have?")]};
+  await assert.rejects(call("create_modules", next), /not completed/);
+  await call("answer_question", {moduleId: first.id, attemptId: randomUUID(), answer: "Behind"});
+  await assert.rejects(call("create_modules", {...next, modules: [...next.modules, ...next.modules]}), /one module/);
+  const saved = await call("create_modules", next);
+  const replay = await (await connect())("create_modules", {...next, modules: [question("What could change its speed?")]});
+  assert.deepEqual(replay.modules.map(m => m.id), saved.modules.map(m => m.id));
+  assert.equal(replay.modules.length, 2);
+  assert.equal(replay.modules[1].content.prompt, next.modules[0].content.prompt);
 });
 
 test("session append retries, early learner events, reconnect and stale replies", { skip: !process.env.SUPERVISOR_SEARCH_TEST_URL }, async t => {

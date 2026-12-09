@@ -1,4 +1,4 @@
-import { pollingInstructions } from "./tutoring.js";
+import { continuationInstructions, pollingInstructions } from "./tutoring.js";
 import { referenceSavedText } from "./saved-module.js";
 import { visualizerSteps } from "./visualizer.js";
 import { BlobPreconditionFailedError } from "@vercel/blob";
@@ -248,7 +248,7 @@ export function registerModuleTools(
   const meta = { ui: { resourceUri } };
   async function show(batch: ModuleBatch, session: Session, pages = access?.readPages, notes?: Awaited<ReturnType<typeof loadNotes>>) {
     const response = await result(batch.modules, session, access, pages, notes);
-    const snapshot = { ...response.structuredContent, sessionId: batch.sessionId, instructions: access?.userId && process.env.DATABASE_URL ? pollingInstructions : "Session saved. Live tutor polling requires PostgreSQL." };
+    const snapshot = { ...response.structuredContent, sessionId: batch.sessionId, instructions: access?.userId && process.env.DATABASE_URL ? pollingInstructions + " " + continuationInstructions : "Session saved. Live tutor polling requires PostgreSQL." };
     return { ...response, _meta: { ...response._meta, polling: Boolean(access?.userId && process.env.DATABASE_URL) }, structuredContent: snapshot, content: [{ type: "text" as const, text: JSON.stringify(snapshot) }] };
   }
   registerAppTool(server, "show_session", {
@@ -273,7 +273,7 @@ export function registerModuleTools(
     return { ...response, _meta: { ...response._meta, version: current } };
   });
   registerAppTool(server, "poll_session_events", {
-    annotations: { title: "Poll session events", readOnlyHint: true, openWorldHint: false }, _meta: { ui: { visibility: ["model"] } }, description: pollingInstructions, inputSchema: { sessionId: z.uuid(), cursor: z.number().int().nonnegative().default(0), waitMs: z.number().int().min(0).max(30000).default(30000) },
+    annotations: { title: "Poll session events", readOnlyHint: true, openWorldHint: false }, _meta: { ui: { visibility: ["model"] } }, description: pollingInstructions + " " + continuationInstructions, inputSchema: { sessionId: z.uuid(), cursor: z.number().int().nonnegative().default(0), waitMs: z.number().int().min(0).max(30000).default(30000) },
   }, async ({ sessionId, cursor, waitMs }, { signal }) => {
     const userId = access?.userId;
     if (!userId) throw Error("Session unavailable.");
@@ -346,7 +346,7 @@ export function registerModuleTools(
         destructiveHint: true,
       },
       description:
-        "Saves and displays 1–12 text, visualizer, multipleChoice or freeText modules in the supplied order. Use text for material to read and annotate. Supply rawText for inline prose or knowledgeSourceId for a whole saved source. When asked to open a chapter, supply its inclusive physical PDF anchor in content. When asked to teach, read the chapter and create the requested teaching activity. Other module types require source references. Put scenario context and the actual question in separate prompt paragraphs. Do not embed diagnostic counters or progress labels in the prompt; the widget shows progress. For a learner-requested addition use the existing sessionId and a fresh requestId. Reuse the same arguments on retry. After success quietly poll_session_events. Omit skill tables, lesson recaps and repeated questions unless the user asks for them. If the call fails or Supervisor is unreachable, briefly report that creation is unconfirmed.",
+        "Saves and displays 1–12 text, visualizer, multipleChoice or freeText modules in the supplied order. Use text for material to read and annotate. Supply rawText for inline prose or knowledgeSourceId for a whole saved source. When asked to open a chapter, supply its inclusive physical PDF anchor in content. When asked to teach, read the chapter and create the requested teaching activity. Other module types require source references. Put scenario context and the actual question in separate prompt paragraphs. Do not embed diagnostic counters or progress labels in the prompt; the widget shows progress. During ongoing tutoring append one targeted module per completion using the sessionId and completed moduleId as requestId. For a separate learner-requested addition use the existing sessionId and a fresh requestId. Reuse the same arguments on retry. After success quietly poll_session_events. Omit skill tables, lesson recaps and repeated questions unless the user asks for them. If the call fails or Supervisor is unreachable, briefly report that creation is unconfirmed.",
       inputSchema: { sessionId: z.uuid().optional(), requestId: z.uuid().optional(), independent: z.boolean().optional(), modules: z.array(draft).min(1).max(12) },
       _meta: meta,
     },
@@ -360,6 +360,14 @@ export function registerModuleTools(
         if (sessionId && !target) throw Error("Session unavailable.");
         const existing = (target ? [target] : library.batches).find(b =>
           b.requests?.[key] || (!sessionId && !requestId && b.fingerprint === fingerprint));
+        const completed = target?.modules.find(module => module.id === requestId);
+        if (target && completed) {
+          if (modules.length !== 1) throw Error("Append one module per completed module.");
+          if (existing) return { existing, target };
+          if (!continuedModules(target, library.attempts).includes(completed.id) &&
+              !library.attempts.some(attempt => attempt.moduleId === completed.id))
+            throw Error("The learner has not completed this module.");
+        }
         if (existing?.requests?.[key] && existing.requests[key] !== fingerprint) throw Error("Request ID already used with different modules.");
         if (!existing && target && requestId && library.attempts.some(attempt =>
           attempt.appendRequestId === requestId && target.modules.some(module => module.id === attempt.moduleId))) {
