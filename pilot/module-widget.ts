@@ -119,14 +119,15 @@ export function mountModules(
     render();
     const submitted = submissions.get(moduleId);
     if (!saving) submissions.delete(moduleId);
-    if (!saving && !failed && submitted?.next && (!focusedModule || focusedModule === moduleId) && navigation === submitted.navigation && Math.abs(scrollY - submitted.scroll) < 2 && !document.hidden && !passageInteractionActive()) revealModule(submitted.next, true);
+    if (!saving && !failed && submitted?.next && (!focusedModule || focusedModule === moduleId) && navigation === submitted.navigation && Math.abs(scrollY - submitted.scroll) < 2 && !document.hidden && !passageInteractionActive()) revealModule(submitted.next, "heading");
   }, (element, moduleId, field) => passage(element, moduleId, field), () => JSON.stringify(notes), () => Boolean(sessionId), () => widgetKey);
   const optimisticAttempts = new Map<string, string>();
   let navigation = 0;
   window.addEventListener("blur", () => navigation++);
   root.addEventListener("touchmove", () => navigation++, { passive:true });
   root.addEventListener("pointerdown", () => navigation++);
-  root.addEventListener("keydown", () => navigation++);
+  // Count the initiating shortcut before its target captures the submission state.
+  root.addEventListener("keydown", () => navigation++, { capture: true });
   root.addEventListener("wheel", () => navigation++, { passive: true });
   let widgetKey: string | undefined;
   const bindNote = noteWidget(
@@ -418,13 +419,15 @@ export function mountModules(
     return Boolean((!selection?.isCollapsed && element?.closest(".markdown") && root.contains(element))
       || root.querySelector(".note-editor:not([hidden])"));
   }
-  function revealModule(id: string, moveFocus: boolean) {
+  function revealModule(id: string, focusTarget: "heading" | "card" | false) {
     const card = root.querySelector<HTMLElement>('[data-module-id="' + CSS.escape(id) + '"]');
     if (!card) return;
     const target = card.closest("article")!;
     card.classList.add("module-reveal");
-    if (moveFocus) {
-      card.focus({ preventScroll: true });
+    if (focusTarget) {
+      const focus = focusTarget === "heading" ? target.querySelector("h2") ?? card : card;
+      focus.tabIndex = -1;
+      focus.focus({ preventScroll: true });
       target.scrollIntoView({ behavior: "instant", block: "start" });
     }
   }
@@ -694,7 +697,7 @@ export function mountModules(
             if (next) continued.add(module.id);
             render();
             if (next && firstReveal) {
-              revealModule(next.id, !passageInteractionActive());
+              revealModule(next.id, !passageInteractionActive() && "card");
             }
             try {
               optimisticAttempts.set(module.id, attemptId);

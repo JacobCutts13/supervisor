@@ -254,3 +254,38 @@ test('a delayed successful save leaves the learner at the module they moved to',
  assert.deepEqual(await earlier.evaluate(el=>[scrollY,el===document.activeElement]),[previous,true]);
  assert.equal(calls.length,1);
 });
+
+for (const activation of ['Control+Enter','Meta+Enter','click']) test('confirmed written submission focuses the visible next heading once with '+activation, async t => {
+ const browser = await chromium.launch();
+ t.after(() => browser.close());
+ const page = await browser.newPage({viewport:{width:360,height:600}});
+ page.setDefaultTimeout(5000);
+ const modules = [
+   {id:'reading',type:'text',content:{rawText:'Background. '.repeat(420)}},
+   {id:'written',type:'freeText',content:{prompt:'Initial response'}},
+   {id:'next',type:'text',content:{rawText:'Next passage. '.repeat(250)}},
+ ].map(m=>({...m,knowledgeSourceRefs:[],attempts:[]}));
+ const requested = Promise.withResolvers(), saved = Promise.withResolvers();
+ let writes = 0;
+ const frame = await mountActivity(page,await buildWidget(),{}, {content:[],structuredContent:{modules,continuedModuleIds:['reading']},_meta:{attemptEvents:'https://learner.test/events'}}, async ({arguments:args}) => {
+   writes++;requested.resolve();await saved.promise;
+   return {content:[],structuredContent:{modules:[{...modules[1],attempts:[{id:args.attemptId,moduleId:'written',answer:args.answer,choiceIndices:[]}]}]}};
+ });
+ const input=frame.getByRole('textbox',{name:'Your answer'});
+ await input.fill('One answer');
+ await input.evaluate(el=>{
+   window.headingVisits=0;
+   document.addEventListener('focusin',event=>{if(event.target.matches('h2') && event.target.closest('article')?.querySelector('[data-module-id=next]')) window.headingVisits++;});
+ });
+ if(activation==='click') await frame.getByRole('button',{name:'Submit answer',exact:true}).click();
+ else await input.press(activation);
+ await requested.promise;
+ assert.equal(await frame.locator('[data-module-id=next]').count(),0);
+ saved.resolve();
+ const heading=frame.locator('article:has([data-module-id=next]) h2:focus');
+ await heading.waitFor();
+ const rect=await heading.boundingBox();
+ assert.ok(rect.y>=0 && rect.y+rect.height<=600,JSON.stringify(rect));
+ assert.equal(await heading.evaluate(()=>window.headingVisits),1);
+ assert.equal(writes,1);
+});
