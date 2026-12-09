@@ -169,6 +169,7 @@ export function noteWidget(
       const history = document.createElement("div");
       history.className = "note-history";
       editor.append(history);
+      let displayedNote = note;
       const rows = new Map<string, HTMLElement>();
       function addEntry(entry: NoteMessage) {
         const author = appendMessage(history, entry);
@@ -181,15 +182,15 @@ export function noteWidget(
           editButton.setAttribute("aria-label", editButton.title);
           editButton.innerHTML = '<svg aria-hidden="true" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="m4 16-1 5 5-1L21 7l-4-4zM14 6l4 4"/></svg>';
           editButton.onclick = () => {
-            const latest = note?.messages.find(message => message.id === entry.id);
-            if (latest) open(anchor, note, latest);
+            const latest = displayedNote?.messages.find(message => message.id === entry.id);
+            if (latest) open(anchor, displayedNote, latest);
           };
           author.append(editButton);
         }
       }
       for (const entry of note?.messages ?? []) addEntry(entry);
       threadUpdates.set(editor, latest => {
-        if (note) Object.assign(note, latest);
+        displayedNote = latest;
         const atEnd = history.scrollHeight - history.scrollTop - history.clientHeight <= 2;
         for (const entry of latest.messages) {
           const body = rows.get(entry.id);
