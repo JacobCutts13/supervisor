@@ -273,7 +273,7 @@ export function registerModuleTools(
     return { ...response, _meta: { ...response._meta, version: current } };
   });
   registerAppTool(server, "poll_session_events", {
-    annotations: { title: "Poll session events", readOnlyHint: true, openWorldHint: false }, _meta: { ui: { visibility: ["model"] } }, description: pollingInstructions, inputSchema: { sessionId: z.uuid(), cursor: z.number().int().nonnegative().default(0), waitMs: z.number().int().min(0).max(20000).default(15000) },
+    annotations: { title: "Poll session events", readOnlyHint: true, openWorldHint: false }, _meta: { ui: { visibility: ["model"] } }, description: pollingInstructions, inputSchema: { sessionId: z.uuid(), cursor: z.number().int().nonnegative().default(0), waitMs: z.number().int().min(0).max(30000).default(30000) },
   }, async ({ sessionId, cursor, waitMs }, { signal }) => {
     const userId = access?.userId;
     if (!userId) throw Error("Session unavailable.");

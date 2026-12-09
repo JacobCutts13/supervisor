@@ -65,7 +65,7 @@ if (process.argv[2] === "serve") {
       const call = message.params;
       calls.set(message.id, { ...call, started: Date.now() });
       const batch = session.modules?.batches[0];
-      const { sessionId, cursor = 0, waitMs = 15000, attemptId } = call.arguments;
+      const { sessionId, cursor = 0, waitMs = 30000, attemptId } = call.arguments;
       log("start " + JSON.stringify({tool:call.name, sessionId:sessionId ?? batch?.sessionId, ...(call.name === "poll_session_events" && {cursor, waitMs}), attemptId}));
       if (call.name === "poll_session_events" && sessionId === batch?.sessionId && emptyAfterMark && !secondScheduled) {
         secondScheduled = true;
@@ -91,7 +91,7 @@ if (process.argv[2] === "serve") {
       if (call.name === "poll_session_events" && ok && count === 0 && call.arguments.sessionId === batch?.sessionId &&
           session.modules?.attempts[0]?.assessment && ms >= 14900) emptyAfterMark = true;
       log("end " + JSON.stringify({tool:call.name,ok,ms,sessionId:call.arguments.sessionId ?? batch?.sessionId,
-        cursor:data?.cursor, events:count, ...(call.name === "poll_session_events" && {waitMs:call.arguments.waitMs ?? 15000}), attemptId:call.arguments.attemptId}));
+        cursor:data?.cursor, events:count, ...(call.name === "poll_session_events" && {waitMs:call.arguments.waitMs ?? 30000}), attemptId:call.arguments.attemptId}));
       calls.delete(response.id);
     }
     return send(response);
@@ -119,7 +119,7 @@ if (process.argv[2] === "serve") {
     console.log("Consecutive empty waits at exit:", idle.length, "durations in ms:", idle.map(poll => poll.ms));
     assert.equal(code,0);
     assert.equal(idle.length,5,"Host stopped outside the five-empty-wait policy");
-    assert.ok(idle.every(poll => poll.ok && poll.events === 0 && poll.waitMs >= 15000 && poll.ms >= poll.waitMs - 100),"Short or unsuccessful idle wait");
+    assert.ok(idle.every(poll => poll.ok && poll.events === 0 && poll.waitMs >= 30000 && poll.ms >= poll.waitMs - 100),"Short or unsuccessful idle wait");
     const final = JSON.parse(await readFile(eventsFile + ".json","utf8"));
     assert.equal(final.modules.batches.length,1);
     assert.equal(final.modules.batches[0].modules.length,2);
