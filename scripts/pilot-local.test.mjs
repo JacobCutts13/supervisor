@@ -1116,8 +1116,13 @@ test("resume preserves learner order, marking and requested additions across int
   assert.deepEqual(reopened.modules[0].attempts.map(attempt => attempt.answer),["First answer","  Inward."]);
   assert.equal(reopened.modules[0].attempts[0].assessment.followUp,"Which direction?");
   assert.deepEqual(reopened.notes.filter(n=>n.moduleId===one).map(n=>[n.field,n.start]).sort(),[["answer:"+legacyId,2],["followUp:"+a,6]]);
+  await assert.rejects(call("create_modules",{sessionId,requestId,modules:[question("Obsolete follow-up")]}),/expired/i);
+  assert.equal((await call("show_session",{sessionId})).modules.length,2);
   const append = {sessionId,requestId:randomUUID(),modules:[question("Requested practice")]};
   assert.equal((await call("create_modules",append)).modules.length,3);
+  assert.equal((await call("create_modules",append)).modules.length,3);
+  state.modules.attempts.find(attempt => attempt.id === a).appendRequestId = append.requestId;
+  revision++;
   assert.equal((await call("create_modules",append)).modules.length,3);
   assert.equal((await poll()).events.filter(e=>e.payload.append).length,0);
 });

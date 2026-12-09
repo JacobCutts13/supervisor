@@ -92,6 +92,7 @@ export type Attempt = {
   attemptedAt: string;
   answer?: string;
   assisted?: boolean;
+  appendRequestId?: string; // Present on attempts marked before feedback-only grading.
   previousAttemptId?: string;
   assessment?: z.infer<typeof assessment> & { followUp?: string };
 };
@@ -358,6 +359,10 @@ export function registerModuleTools(
         const existing = (target ? [target] : library.batches).find(b =>
           b.requests?.[key] || (!sessionId && !requestId && b.fingerprint === fingerprint));
         if (existing?.requests?.[key] && existing.requests[key] !== fingerprint) throw Error("Request ID already used with different modules.");
+        if (!existing && target && requestId && library.attempts.some(attempt =>
+          attempt.appendRequestId === requestId && target.modules.some(module => module.id === attempt.moduleId))) {
+          throw Error("This automatic follow-up request has expired.");
+        }
         return { existing, target };
       }
       const prepare = async () => {
