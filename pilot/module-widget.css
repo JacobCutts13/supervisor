@@ -310,3 +310,30 @@ main[data-modules] .ui-button.module-continue { display: flex; width: fit-conten
 
 .update-pointers button:is(:first-child, :last-child) { left: 50%; transform: translateX(-50%); width: 36px; height: 36px; padding: 0; border-radius: 50%; }
 .update-pointers button:is(:first-child, :last-child) .ui-label { display: none; }
+
+/* Cobalt lesson palette. Host surfaces outside the module retain their theme. */
+body:has(main[data-modules]) {
+  --color-background-primary: light-dark(#fff, #192333);
+  --color-background-secondary: light-dark(#f6f8fc, #111925);
+  --color-border-primary: light-dark(#e2e9f2, #35465b);
+  --color-text-primary: light-dark(#172337, #edf3ff);
+  --color-text-secondary: light-dark(#536173, #b6c5db);
+  --color-text-info: light-dark(#2458c4, #98baff);
+  --color-border-info: var(--color-text-info);
+  --color-background-inverse: var(--color-text-info);
+  --color-text-inverse: light-dark(#fff, #111925);
+}
+main[data-modules] {
+  --solid-hover: light-dark(#19469f, #b0caff);
+  --composer-focus: var(--focus);
+}
+main[data-modules] header b { background: var(--accent); color: var(--color-text-inverse); }
+main[data-modules] header small { color: var(--muted); }
+main[data-modules] .note-highlight,
+main[data-modules] .ui-composer.written-input { background: light-dark(#edf3ff, #24334a); }
+main[data-modules] .note-highlight { border-bottom-color: var(--accent); }
+main[data-modules] .assessment:not(.correct):not(.incorrect) { background: light-dark(#f8faff, #1d2a3c); }
+main[data-modules] .ui-composer:has(textarea:enabled:not(:read-only)):not(:focus-within) {
+  outline: 1px solid light-dark(#77869c, #8193ac);
+  outline-offset: -1px;
+}
