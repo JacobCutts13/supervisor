@@ -544,7 +544,7 @@ test("select the second passage, save a note, then reopen the agent reply in a f
   await reopened.getByRole("tooltip").waitFor();
   assert.equal((await fresh.snapshot({moduleId})).notes[0].unread,true);
   await mark.press("Enter");
-  await reopened.getByText("Agent · Compare both occurrences.").waitFor();
+  await reopened.locator(".note-history").getByText("Compare both occurrences.",{exact:true}).waitFor();
   await reopened.locator("mark:not(.unread)").waitFor();
   assert.equal((await fresh.snapshot({moduleId})).notes[0].unread,false);
   const text = reopened.locator("section p").first();
@@ -654,7 +654,7 @@ test("a whole saved article retains Unicode Markdown and late repeated-passage n
   assert.equal(await frame.locator(".markdown strong").first().locator("mark").count(), 0);
   assert.equal(await frame.locator(".markdown strong").last().locator("mark").textContent(), "it");
   await frame.locator("mark").first().press("Enter");
-  await frame.getByText("You · Second occurrence").waitFor();
+  await frame.locator(".note-history").getByText("Second occurrence",{exact:true}).waitFor();
   await frame.getByRole("button", { name: /Cancel/ }).click();
   const passage = frame.locator("div.markdown");
   await passage.focus();

@@ -10,7 +10,7 @@ import { citations, type SourcePreview } from "./citation-widget";
 import type { App } from "@modelcontextprotocol/ext-apps";
 import type { PresentedModule } from "./modules";
 
-import { noteWidget } from "./note-widget";
+import { noteWidget, updateNoteThread } from "./note-widget";
 import type { Note, Passage } from "./notes";
 import { moduleMessaging } from "./module-messaging";
 
@@ -123,13 +123,14 @@ export function mountModules(
         arguments: { ...change, widgetKey },
       });
       if (response.isError)
-        throw Error("Could not save. Reopen the note and try again.");
+        throw Error("Could not save. Try again.");
       const updated = response.structuredContent?.note as Note | undefined;
       if (!updated) throw Error("Could not confirm the saved note.");
       notes = [...notes.filter((n) => n.id !== updated.id), updated];
       return updated;
     },
     () => render(),
+    id => notes.find(note => note.id === id),
   );
   function passage(el: HTMLElement, moduleId: string, field: Passage["field"]) {
     const source = el.textContent ?? "";
@@ -315,7 +316,12 @@ export function mountModules(
         ...continued,
         ...(snapshot.continuedModuleIds as string[]),
       ]);
-    if (Array.isArray(snapshot.notes)) notes = snapshot.notes as Note[];
+    if (Array.isArray(snapshot.notes)) {
+      notes = snapshot.notes as Note[];
+      const editor = root.querySelector<HTMLElement>(".note-editor:not([hidden])");
+      const thread = editor && notes.find(note => note.id === editor.dataset.noteId);
+      if (editor && thread) updateNoteThread(editor, thread);
+    }
     modules = (snapshot.modules.map(readSavedModule) as PresentedModule[]).map((incoming) => {
       if (incoming.type === "text" && rawText && typeof rawText === "object") {
         const body = (rawText as Record<string, unknown>)[incoming.id];

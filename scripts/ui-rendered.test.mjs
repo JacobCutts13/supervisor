@@ -108,7 +108,7 @@ for (const width of [360, 640]) for (const theme of ['light', 'dark']) {
     assert.equal(await save.locator('.ui-button-content').evaluate(el => getComputedStyle(el).opacity), '0');
     assert.equal(await box.getAttribute('readonly'), '');
     releaseSave();
-    await frame.getByText('Could not save. Reopen the note and try again.').waitFor();
+    await frame.getByText('Could not save. Try again.').waitFor();
     assert.equal(saveCount, 1);
     assert.match(await box.inputValue(), /Fifth line/);
     await page.evaluate(theme => window.changeTheme(theme), theme === 'light' ? 'dark' : 'light');

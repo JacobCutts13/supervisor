@@ -47,7 +47,7 @@ for (const save of [false,true]) test(`delayed progression preserves note draft 
   assert.equal(await frame.getByRole('textbox').inputValue(),'Unsaved draft during progress request');
   assert.equal(await frame.getByRole('textbox').evaluate(el=>el===document.activeElement),true);
   if(save){
-    await frame.getByRole('button',{name:'Save',exact:true}).click();
+    await frame.getByRole('button',{name:'Save note',exact:true}).click();
     await frame.locator('[data-note]').first().waitFor();
     await frame.getByText(failed?(summary?'Retry saving progress':'Retry saving answer'):'Next saved module',{exact:true}).waitFor();
     assert.equal(advanceCalls,1);

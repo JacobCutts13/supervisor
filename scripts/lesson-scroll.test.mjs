@@ -87,12 +87,12 @@ for (const width of [360,640]) for (const keyboard of [true,false]) test(width+'
     assert.equal(await box.inputValue(),'First note');
   }
   await box.focus();
-  await checkComposerActions(box, frame.getByRole('button',{name:/Save/}), frame.getByRole('button',{name:'Cancel',exact:true}));
+  await checkComposerActions(box, frame.getByRole('button',{name:keyboard ? "Reply" : "Save edit"}), frame.getByRole('button',{name:'Cancel',exact:true}));
   await box.fill('A wrapped note '.repeat(8)+'\nSecond line.');
   await frame.locator('body').evaluate(sample);
   await page.evaluate(sample);
   if (keyboard) await box.press(await box.evaluate(() => /Mac/.test(navigator.platform)?'Meta+Enter':'Control+Enter'));
-  else await frame.getByRole('button',{name:/Save/}).click();
+  else await frame.getByRole('button',{name:keyboard ? "Reply" : "Save edit"}).click();
   await page.waitForTimeout(100);
   const pending = await samples(frame);
   assert.ok(pending[0]>1000 && pending.every(y=>y===pending[0]),JSON.stringify(pending));
