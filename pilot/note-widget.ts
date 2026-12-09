@@ -101,10 +101,18 @@ export function noteWidget(
     function visibleQuote(anchor: Passage) {
       const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
       let text = "";
+      let previousBlock: Element | null = null;
       while (walker.nextNode()) {
         const leaf = walker.currentNode as Text;
         const base = mapped.get(leaf);
-        if (base !== undefined) text += leaf.data.slice(Math.max(0, anchor.start - base), Math.max(0, Math.min(leaf.length, anchor.end - base)));
+        if (base === undefined) continue;
+        const start = Math.max(anchor.start, base);
+        const end = Math.min(anchor.end, base + leaf.length);
+        if (end <= start) continue;
+        const block = leaf.parentElement?.closest("p, .markdown-paragraph, h1, h2, h3, h4, h5, h6, li, pre, td, blockquote") ?? el;
+        if (previousBlock && block !== previousBlock) text += " ";
+        text += leaf.data.slice(start - base, end - base);
+        previousBlock = block;
       }
       return text || anchor.quote;
     }
@@ -161,8 +169,8 @@ export function noteWidget(
       composer.className = "ui-composer";
       const toolbar = document.createElement("div");
       toolbar.className = "ui-toolbar";
-      composer.append(box, toolbar);
-      editor.append(composer);
+      composer.append(box);
+      editor.append(composer, toolbar);
       const status = document.createElement("span");
       status.setAttribute("role", "status");
       const submit = control(

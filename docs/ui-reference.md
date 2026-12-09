@@ -6,7 +6,7 @@ Supervisor base: `52085c100d826e9db8486be012e8f6ec5e7baab7`. Actual support-app 
 | --- | --- | --- |
 | components/ui-library/button.css.ts and button.stories.tsx | pilot/ui.ts, pilot/ui.css | Small icon-leading primary/secondary normal, hover, pressed, disabled, keyboard focus; 28px desktop geometry; 6px radius; 5/8/5/6px insets; semantic fills/text/elevation |
 | ui/Kbd/Kbd.tsx and Kbd.css.ts | note shortcut renderer, pilot/ui.css | Actual Button shortcut uses medium 18px caps/11px type; one cap per key with 2px gap; on-solid, base, disabled and dark variants; bold 550 light/600 dark |
-| components/ai-assistant/aiAssistantComposer.css.ts | .ui-composer, .ui-toolbar | 8px textarea inset/radius, 6px toolbar inset, 60px minimum, 30vh maximum, unconditional content sizing, no resize handle when field-sizing is supported, green focus wrapper, theme elevation |
+| components/ai-assistant/aiAssistantComposer.css.ts | .ui-composer, .ui-toolbar | 8px textarea inset/radius, right-aligned actions 8px below the field, 60px minimum, 30vh maximum, unconditional content sizing, no resize handle when field-sizing is supported, green focus wrapper, theme elevation |
 | ui/theme/theme.ts, theme.css.ts, colors/colors.css | shared semantic custom properties | Base/muted/solid/on-solid roles, focus blue, composer green, light/dark shadows |
 | packages/mcp-app-host/connectToHost.ts | pilot/widget.ts | Initial host theme and subsequent host context updates; Supervisor additionally applies SDK host style/font variables |
 

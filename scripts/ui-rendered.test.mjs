@@ -1,3 +1,4 @@
+import { checkComposerActions } from './composer-geometry.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright-core';
@@ -75,7 +76,7 @@ for (const width of [360, 640]) for (const theme of ['light', 'dark']) {
     const expectedComposer = composerReference[`${width}-${theme}`];
     await box.evaluate(el => el.blur());
     const composer = frame.locator('.ui-composer');
-    for (const [locator, expected] of [[composer, expectedComposer.normal.wrapper], [box, expectedComposer.normal.textarea], [frame.locator('.ui-toolbar'), expectedComposer.normal.toolbar]]) {
+    for (const [locator, expected] of [[composer, expectedComposer.normal.wrapper], [box, expectedComposer.normal.textarea]]) {
       compare(await measured(locator, Object.keys(expected)), expected, Object.keys(expected), 'actual support composer styles');
     }
     await box.focus();
@@ -85,6 +86,7 @@ for (const width of [360, 640]) for (const theme of ['light', 'dark']) {
     const height = (await box.boundingBox()).height;
     assert.equal(height, expectedComposer.focused.height, 'multiline height matches font-loaded support composer');
     const save = frame.getByRole('button', { name: /Save/ });
+    await checkComposerActions(box, save, frame.getByRole('button', { name: 'Cancel', exact: true }));
     await save.focus();
     assert.equal((await box.boundingBox()).height, height, 'toolbar focus preserves multiline height');
     const geometry = await save.evaluate(el => { const s = getComputedStyle(el); const k = getComputedStyle(el.querySelector('kbd')); return { height: el.getBoundingClientRect().height, radius: s.borderRadius, padding: s.padding, keyHeight: k.height, keySize: k.fontSize }; });

@@ -11,7 +11,7 @@ for (const width of [360,640]) for (const theme of ['light','dark']) {
     page.setDefaultTimeout(5000);
     const notes = [], writes = [];
     const modules = [
-      {id:'s',type:'text',content:{rawText:'# Heading\n\nStudy **it**. Study **it**.\n\n- List item'},knowledgeSourceRefs:[],attempts:[]},
+      {id:'s',type:'text',content:{rawText:'# Heading\n\nStudy **it**. The [cat](https://example.org "animal")s sleep.\n\n- List item'},knowledgeSourceRefs:[],attempts:[]},
       {id:'q',type:'multipleChoice',content:{prompt:'Which **answer**?',choices:['First **choice**','Second choice']},knowledgeSourceRefs:[],attempts:[{id:'a',choiceIndices:[0],correctIndices:[0],correct:true,rationale:'Because **evidence**.'}]},
     ];
     const snapshot = () => ({content:[],structuredContent:{modules,notes,continuedModuleIds:['s','q']},_meta:{noteWidgetKey:'a'.repeat(64)}});
@@ -26,6 +26,7 @@ for (const width of [360,640]) for (const theme of ['light','dark']) {
       const geometry = await frame.locator('section').evaluateAll(els => els.map(el=>el.getBoundingClientRect().height));
       await field.evaluate(el => {
         const range=document.createRange();range.selectNodeContents(el);
+        if (el.matches("div.markdown > p") && el.previousElementSibling?.matches("h3")) range.setStartBefore(el.previousElementSibling);
         getSelection().removeAllRanges();getSelection().addRange(range);
         el.closest('.markdown').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
       });
@@ -34,6 +35,7 @@ for (const width of [360,640]) for (const theme of ['light','dark']) {
       if (selector === targets[1]) await page.screenshot({path:`/tmp/supervisor-issue34-${width}-${theme}.png`});
       const quote=await frame.locator('.note-editor:not([hidden]) blockquote').textContent();
       assert.ok(!quote.includes('**'));
+      if (selector === targets[1]) assert.equal(quote, 'Heading Study it. The cats sleep.');
       assert.deepEqual(await frame.locator('section').evaluateAll(els=>els.map(el=>el.getBoundingClientRect().height)),geometry);
       const bounds=await frame.locator('.note-editor:not([hidden])').boundingBox();
       assert.ok(bounds.x>=0 && bounds.x+bounds.width<=width,JSON.stringify(bounds));
