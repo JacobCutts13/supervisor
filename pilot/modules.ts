@@ -312,7 +312,7 @@ export function registerModuleTools(
         const response = await result([module!], saved, access);
         if (!batch.sessionId || !access?.userId || !process.env.DATABASE_URL) return response;
         const snapshot = { ...response.structuredContent, sessionId: batch.sessionId,
-          instructions: "Mark saved. Resume poll_session_events for this session at your last cursor now. Mark new written attempts and reply to notes without asking the learner to send a chat message. Follow the poll_session_events retry, idle and cancellation instructions." };
+          instructions: "Mark saved. Resume poll_session_events for this session at your last cursor now. Mark new written attempts and reply to notes without asking the learner to send a chat message. Follow the poll_session_events failure, idle and cancellation instructions." };
         return { ...response, structuredContent: snapshot, content: [{type: "text" as const, text: JSON.stringify(snapshot)}] };
       }
       if (attempt.assessment) {

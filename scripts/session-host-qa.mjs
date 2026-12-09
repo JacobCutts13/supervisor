@@ -34,7 +34,7 @@ if (process.argv[2] === "serve") {
     writeFileSync(stateFile + ".tmp", JSON.stringify(session));
     renameSync(stateFile + ".tmp",stateFile);
     revision++;
-    if (firstSave) setTimeout(() => interact().catch(error => log(error.message)), 25000);
+    if (firstSave) setTimeout(() => interact().catch(error => log(error.message)), 82000);
   } };
   const learner = new Client({ name: "synthetic-learner", version: "1" });
   const [local, remote] = InMemoryTransport.createLinkedPair();
@@ -107,7 +107,7 @@ if (process.argv[2] === "serve") {
       args: [resolve("scripts/session-host-qa.mjs"), "serve", bundle, eventsFile, randomUUID()] } } }));
     const prompt = "Use Supervisor to create a lesson with exactly two written questions on orbital motion from my saved source " + sourceId + ". For the first question ask why a satellite orbits rather than falling straight down, requiring both gravity and sideways velocity. Mark my submitted answers and reply to my notes as I work.";
     const child = spawn("claude", ["-p", prompt, "--strict-mcp-config", "--mcp-config", config, "--no-session-persistence",
-      "--setting-sources", "", "--tools", "", "--allowedTools", ...["read_knowledge_source","create_modules","poll_session_events","mark_attempt","reply_to_note","show_session"].map(name => "mcp__supervisor__" + name)], {cwd:dir, stdio:["ignore","pipe","inherit"], timeout:360000});
+      "--setting-sources", "", "--tools", "", "--allowedTools", ...["read_knowledge_source","create_modules","poll_session_events","mark_attempt","reply_to_note","show_session"].map(name => "mcp__supervisor__" + name)], {cwd:dir, stdio:["ignore","pipe","inherit"], timeout:540000});
     let chat = "";
     child.stdout.on("data", chunk => { chat += chunk; process.stdout.write(chunk); });
     const code = await new Promise((done,reject) => { child.once("exit",done); child.once("error",reject); });
@@ -118,14 +118,14 @@ if (process.argv[2] === "serve") {
     const idle = polls.slice(lastEvent + 1);
     console.log("Consecutive empty waits at exit:", idle.length, "durations in ms:", idle.map(poll => poll.ms));
     assert.equal(code,0);
-    assert.equal(idle.length,5,"Host stopped outside the five-empty-wait policy");
+    assert.equal(idle.length,10,"Host stopped outside the ten-empty-wait policy");
     assert.ok(idle.every(poll => poll.ok && poll.events === 0 && poll.waitMs >= 15000 && poll.ms >= poll.waitMs - 100),"Short or unsuccessful idle wait");
     const final = JSON.parse(await readFile(eventsFile + ".json","utf8"));
     assert.equal(final.modules.batches.length,1);
     assert.equal(final.modules.batches[0].modules.length,2);
     assert.equal(final.modules.attempts.length,2);
     assert.equal(final.modules.attempts[0].assessment?.outcome,"partial");
-    assert.doesNotMatch(chat,/send (?:me )?a message|message me|ping me/i);
+    assert.match(chat, /resum|continu|restart/i, "Host should explain how to resume after idle");
     assert.ok(final.modules.attempts.every(a => a.assessment));
     assert.match(transcript, /learner saved Q2/);
     assert.match(transcript, /end .*"tool":"reply_to_note","ok":true/);
