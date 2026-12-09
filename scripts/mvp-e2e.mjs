@@ -158,7 +158,7 @@ try {
   assert.equal(await editor.getAttribute("data-before-renewal"), "true");
   assert.equal(await editor.inputValue(), "Synthetic figure note");
   assert.equal(await editor.evaluate(() => scrollY), beforeRefresh);
-  await reader.getByRole("button", { name: "Save", exact: true }).click();
+  await reader.getByRole("button", { name: "Save note", exact: true }).click();
   await reader.locator("mark").filter({ hasText: fact }).waitFor();
   const crossPage = "calendar continues\n\nacross the boundary";
   await reader.locator(".pdf-passage").evaluate((el,quote) => {
@@ -175,7 +175,7 @@ try {
     el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
   }, crossPage);
   await reader.getByRole("textbox", {name:"Add a note"}).fill("Physical page continuation");
-  await reader.getByRole("button", {name:"Save",exact:true}).click();
+  await reader.getByRole("button", {name:"Save note",exact:true}).click();
   await reader.locator("mark").filter({hasText:"calendar continues"}).waitFor();
   const returningReader = await connect(userToken);
   const reopened = await call(returningReader, "create_modules", readerArgs);

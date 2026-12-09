@@ -25,7 +25,7 @@ test(
       platform: "node",
       format: "esm",
     });
-    const { writeNote, loadNotes, validatePassage } = await import(
+    const { writeNote, loadNotes, readNote, validatePassage } = await import(
       pathToFileURL(join(dir, "notes.js"))
     );
     const a = randomUUID(),
@@ -63,6 +63,8 @@ test(
     await writeNote(a, id, "user", anchor);
     assert.deepEqual((await read()).messages, []);
     assert.equal((await read()).unread, false);
+    assert.deepEqual(await readNote(a,id), await read());
+    await assert.rejects(readNote(b,id), /Note unavailable/);
     const first = { id: randomUUID(), body: "Initial comment" };
     await Promise.all([add("user", first, anchor), add("user", first, anchor)]);
     assert.equal((await read()).messages.length, 1);

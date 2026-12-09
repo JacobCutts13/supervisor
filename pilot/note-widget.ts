@@ -8,9 +8,35 @@ export type NoteChange = {
   observedReplyId?: string;
 };
 
+function appendMessage(history: HTMLElement, entry: NoteMessage) {
+  const line = document.createElement("div");
+  line.dataset.messageId = entry.id;
+  const author = document.createElement("strong");
+  author.textContent = entry.author === "agent" ? "Agent" : "You";
+  const body = document.createElement("p");
+  body.textContent = entry.body;
+  line.append(author, body);
+  history.append(line);
+  return author;
+}
+
+export function updateNoteThread(editor: HTMLElement, note: Note) {
+  const history = editor.querySelector<HTMLElement>(".note-history");
+  if (!history) return;
+  const shown = new Set(Array.from(history.children, line => (line as HTMLElement).dataset.messageId));
+  const atEnd = history.scrollHeight - history.scrollTop - history.clientHeight <= 2;
+  for (const entry of note.messages) {
+    if (entry.author === "agent" && !shown.has(entry.id)) {
+      appendMessage(history, entry);
+      if (atEnd) history.scrollTop = history.scrollHeight;
+    }
+  }
+}
+
 export function noteWidget(
   save: (change: NoteChange) => Promise<Note>,
   refresh: () => void,
+  savedNote?: (id: string) => Note | undefined,
 ) {
   const drafts = new Map<string, string>();
   const ids = new Map<string, string>();
@@ -119,8 +145,9 @@ export function noteWidget(
     let timer: ReturnType<typeof setTimeout>;
     function open(anchor: Passage, note?: Note, edit?: NoteMessage) {
       if (saving) return;
+      if (note) note = savedNote?.(note.id) ?? note;
       const activeBox = active?.isConnected ? active.querySelector("textarea") : null;
-      if (activeBox?.value && !active?.hidden) {
+      if (activeBox?.value && !active?.hidden && !(edit && active === editor && editor.dataset.mode === "reply")) {
         activeBox.focus({ preventScroll: true });
         return;
       }
@@ -139,18 +166,18 @@ export function noteWidget(
       const id = note?.id ?? ids.get(key) ?? crypto.randomUUID();
       ids.set(key, id);
       editor.dataset.noteId = id;
+      editor.dataset.mode = edit ? "edit" : note ? "reply" : "create";
       const messageId =
         edit?.id ?? ids.get(key + ":message") ?? crypto.randomUUID();
       ids.set(key + ":message", messageId);
       const quote = document.createElement("blockquote");
       quote.textContent = visibleQuote(anchor);
       editor.append(quote);
+      const history = document.createElement("div");
+      history.className = "note-history";
+      editor.append(history);
       for (const entry of note?.messages ?? []) {
-        const line = document.createElement("p");
-        line.dataset.messageId = entry.id;
-        line.textContent =
-          (entry.author === "agent" ? "Agent · " : "You · ") + entry.body;
-        editor.append(line);
+        const author = appendMessage(history, entry);
         if (entry.author === "user") {
           const editButton = document.createElement("button");
           editButton.type = "button";
@@ -159,14 +186,14 @@ export function noteWidget(
           editButton.setAttribute("aria-label", editButton.title);
           editButton.innerHTML = '<svg aria-hidden="true" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="m4 16-1 5 5-1L21 7l-4-4zM14 6l4 4"/></svg>';
           editButton.onclick = () => open(anchor, note, entry);
-          line.append(editButton);
+          author.append(editButton);
         }
       }
       const box = document.createElement("textarea");
-      box.setAttribute("aria-label", edit ? "Edit your note" : "Add a note");
-      box.placeholder = "Add a note, or save just the highlight.";
+      box.setAttribute("aria-label", edit ? "Edit your note" : note ? "Reply to thread" : "Add a note");
+      box.placeholder = edit ? "Edit your message…" : note ? "Reply to thread…" : "Add a note, or save just the highlight.";
       box.value = drafts.get(key) ?? edit?.body ?? "";
-      box.oninput = () => { drafts.set(key, box.value); place(editor); };
+      box.oninput = () => { drafts.set(key, box.value); updateSubmit(); place(editor); };
       const composer = document.createElement("div");
       composer.className = "ui-composer";
       const toolbar = document.createElement("div");
@@ -177,8 +204,8 @@ export function noteWidget(
       status.setAttribute("role", "status");
       const submit = control(
         toolbar,
-        "Save",
-        "✓",
+        edit ? "Save edit" : note ? "Reply" : "Save highlight",
+        note && !edit ? "↑" : "✓",
         async () => {
           if (submit.disabled) return;
           saving = true;
@@ -229,6 +256,16 @@ export function noteWidget(
         },
         mac ? "⌘ ↵" : "Ctrl ↵",
       );
+      function updateSubmit() {
+        const hasText = Boolean(box.value.trim());
+        submit.disabled = Boolean(note) && !hasText;
+        if (!note) {
+          const label = hasText ? "Save note" : "Save highlight";
+          submit.setAttribute("aria-label", label);
+          submit.querySelector(".ui-label")!.textContent = label;
+        }
+      }
+      updateSubmit();
       submit.classList.add("primary");
       submit.setAttribute(
         "aria-keyshortcuts",
@@ -241,6 +278,11 @@ export function noteWidget(
         () => {
           const draft = box.value;
           drafts.delete(key);
+          if (edit && note) {
+            editor.hidden = true;
+            open(anchor, note);
+            return;
+          }
           CSS.highlights?.delete("note-selection");
           editor.replaceChildren(status);
           status.textContent = "Nothing saved";
@@ -280,6 +322,7 @@ export function noteWidget(
         }
       };
       place(editor);
+      history.scrollTop = history.scrollHeight;
       box.focus({ preventScroll: true });
       const observed = note?.messages.findLast((m) => m.author === "agent");
       if (note?.unread && observed) {

@@ -135,7 +135,14 @@ main[data-modules] .note-editor button.note-edit {
   display: inline-grid; place-items: center; vertical-align: middle; font: inherit;
   width: 24px; height: 24px; min-height: 0; padding: 0; margin: 0 0 0 4px; border: 0; background: transparent;
 }
-.note-editor p { overflow-wrap: anywhere; }
+.note-editor { width: min(360px, calc(100vw - 16px)); padding: 12px; }
+.note-history { overflow: auto; overscroll-behavior: contain; max-height: min(150px, 30vh); }
+.note-history:not(:empty) { margin-bottom: 10px; }
+.note-history > div + div { margin-top: 10px; }
+.note-history strong { display: flex; align-items: center; gap: 3px; font-size: 12px; line-height: 20px; }
+.note-history p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; }
+.note-editor[data-mode="reply"] .ui-composer textarea { min-height: 36px; }
+@media (max-width: 300px) { .note-editor .ui-shortcut { display: none; } }
 .note-preview { user-select: none; }
 .note-editor blockquote { margin: 0 0 .5rem; padding-inline-start: .6rem; border-inline-start: 2px solid var(--border, currentColor); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .note-editor textarea { display: block; box-sizing: border-box; width: 100%; min-height: 4rem; font: inherit; }

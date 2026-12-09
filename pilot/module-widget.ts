@@ -10,7 +10,7 @@ import { citations, type SourcePreview } from "./citation-widget";
 import type { App } from "@modelcontextprotocol/ext-apps";
 import type { PresentedModule } from "./modules";
 
-import { noteWidget } from "./note-widget";
+import { noteWidget, updateNoteThread } from "./note-widget";
 import type { Note, Passage } from "./notes";
 import { moduleMessaging } from "./module-messaging";
 
@@ -124,19 +124,46 @@ export function mountModules(
   const bindNote = noteWidget(
     async (change) => {
       if (!widgetKey) throw Error("Notes unavailable.");
+      const beforeSave = notes;
       const response = await app.callServerTool({
         name: "save_note",
         arguments: { ...change, widgetKey },
       });
       if (response.isError)
-        throw Error("Could not save. Reopen the note and try again.");
+        throw Error("Could not save. Try again.");
       const updated = response.structuredContent?.note as Note | undefined;
       if (!updated) throw Error("Could not confirm the saved note.");
+      let previous = beforeSave.find(n => n.id === updated.id);
+      let current = notes.find(n => n.id === updated.id);
+      let saved = updated;
+      while (current && current !== previous) {
+        const messages = new Map(saved.messages.map(message => [message.id, message]));
+        const before = new Map(previous?.messages.map(message => [message.id, message.body]));
+        // Arrival order cannot date competing edits. Read the committed note under the same widget grant.
+        const conflict = current.messages.some(message => {
+          const other = messages.get(message.id);
+          return other && other.body !== message.body && (saved === updated || before.get(message.id) !== message.body);
+        });
+        if (conflict) {
+          previous = current;
+          const fresh = await app.callServerTool({ name: "save_note", arguments: { noteId: saved.id, widgetKey } });
+          const note = fresh.structuredContent?.note as Note | undefined;
+          if (fresh.isError || note?.id !== saved.id) throw Error("Could not confirm the saved note. Try again.");
+          saved = note;
+          current = notes.find(n => n.id === saved.id);
+          continue;
+        }
+        for (const message of current.messages)
+          if (!messages.has(message.id)) messages.set(message.id, message);
+        saved = { ...saved, unread: current.unread, messages: [...messages.values()] };
+        break;
+      }
       revision++;
-      notes = [...notes.filter((n) => n.id !== updated.id), updated];
-      return updated;
+      notes = [...notes.filter(n => n.id !== saved.id), saved];
+      return saved;
     },
     () => render(),
+    id => notes.find(note => note.id === id),
   );
   function passage(el: HTMLElement, moduleId: string, field: Passage["field"]) {
     const source = el.textContent ?? "";
@@ -323,7 +350,12 @@ export function mountModules(
         ...continued,
         ...(snapshot.continuedModuleIds as string[]),
       ]);
-    if (Array.isArray(snapshot.notes)) notes = snapshot.notes as Note[];
+    if (Array.isArray(snapshot.notes)) {
+      notes = snapshot.notes as Note[];
+      const editor = root.querySelector<HTMLElement>(".note-editor:not([hidden])");
+      const thread = editor && notes.find(note => note.id === editor.dataset.noteId);
+      if (editor && thread) updateNoteThread(editor, thread);
+    }
     modules = (snapshot.modules.map(readSavedModule) as PresentedModule[]).map((incoming) => {
       if (incoming.type === "text" && rawText && typeof rawText === "object") {
         const body = (rawText as Record<string, unknown>)[incoming.id];
@@ -400,16 +432,7 @@ export function mountModules(
       const editor = root.querySelector<HTMLElement>(".note-editor:not([hidden])");
       retained = editor?.closest("article") ?? window.getSelection()?.anchorNode?.parentElement?.closest("article") ?? null;
       if (!retained) return;
-      const thread = notes.find(n => n.id === editor?.dataset.noteId);
-      if (editor && thread) {
-        for (const entry of thread.messages.filter(m => m.author === "agent")) {
-          if (editor.querySelector('[data-message-id="' + entry.id + '"]')) continue;
-          const line = document.createElement("p");
-          line.dataset.messageId = entry.id;
-          line.textContent = "Agent · " + entry.body;
-          editor.insertBefore(line, editor.querySelector(".ui-composer"));
-        }
-      }
+
     }
     if (!retained && deferredRender !== undefined) clearTimeout(deferredRender);
     if (!retained) deferredRender = undefined;

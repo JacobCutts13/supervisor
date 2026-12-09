@@ -89,3 +89,5 @@ For placement latency, replay the synthetic creation workloads in docs/module-cr
 The visualizer browser regression checks label bounds with the diagram font, using a static diagram with grouped labels and interactive steps at 360/640 px in both themes. Run `node --test scripts/visualizer.test.mjs`.
 
 On a host offering fullscreen, reveal two diagrams and use the keyboard to expand the second. Check that only that diagram and its controls are visible, that the SVG fits without an inner scrollbar, and that the slider still changes steps. Return using the widget control, then repeat using the host’s exit control. Check the selected step, keyboard focus and saved caption note on return. On an inline-only host or after a declined request, verify the inline diagram and slider remain usable. Record the host and deployed revision for native acceptance.
+
+For anchored note threads, open an existing highlight with Enter. Check the passage quote, distinct You and Agent messages, empty Reply disabled, the learner message edit button, and the compact reply field. Use the lesson scroll regression for delayed replies and edits.
