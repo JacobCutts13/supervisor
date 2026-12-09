@@ -80,12 +80,18 @@ export async function pollEvents(userId: string, sessionId: string, cursor: numb
   try {
     const deadline = Date.now() + waitMs;
     await prepare();
-    let events = await pageEvents(database(), userId, sessionId, cursor);
-    while (!events.length && Date.now() < deadline) {
+    const sql = database();
+    const outstanding = await sql`select request_id as "requestId",payload from session_events
+      where user_id=${userId} and session_id=${sessionId} and position<=${cursor}
+        and not handled and event_key like 'append/%' order by position limit 16`;
+    let events = await pageEvents(sql, userId, sessionId, cursor);
+    while (!outstanding.length && !events.length && Date.now() < deadline) {
       await delay(Math.min(2000, deadline - Date.now()), undefined, { signal });
       events = await pageEvents(database(), userId, sessionId, cursor);
     }
-    return { events: Array.from(events), cursor: Number(events.at(-1)?.cursor ?? cursor) };
+    const pendingAppends = [...outstanding, ...events.filter(event => event.payload.append && !event.handled)]
+      .map(event => ({sessionId, requestId: event.requestId, attemptId: event.payload.attemptId, assessment: event.payload.assessment}));
+    return { ...(pendingAppends.length && { pendingAppends, instructions: "These adaptive additions were requested and saved when their attempts were marked. Fulfill them now with create_modules, using each exact sessionId and requestId. Then resume polling. An append adds a module to this lesson; the learner can continue working on the open module." }), events: Array.from(events), cursor: Number(events.at(-1)?.cursor ?? cursor) };
   } finally {
     const remaining = activeWaits.get(userId)! - 1;
     if (remaining) activeWaits.set(userId, remaining);

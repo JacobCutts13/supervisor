@@ -1087,11 +1087,15 @@ test("resume preserves learner order, marking and optional adaptive work across 
   const work = replay.events.at(-1);
   assert.equal(work.payload.append,true);
   assert.equal(work.handled,false);
+  const past = await call("poll_session_events",{sessionId,cursor:replay.cursor,waitMs:0});
+  assert.equal(past.events.length,0);
+  assert.equal(past.pendingAppends[0].requestId,work.requestId);
   assert.equal((await call("mark_attempt",{moduleId:one,attemptId:a,assessment})).requestId,work.requestId);
   await assert.rejects(call("create_modules",{sessionId,requestId:randomUUID(),modules:[question("Different wording")]}));
   const append = {sessionId,requestId:work.requestId,modules:[question("Adaptive follow-up")]};
   await assert.rejects(call("create_modules",append));
   assert.equal((await poll()).events.at(-1).handled,true);
+  assert.equal((await call("poll_session_events",{sessionId,cursor:replay.cursor,waitMs:0})).pendingAppends,undefined);
   interrupt = false;
   assert.equal((await call("create_modules",append)).modules.length,3);
   await assert.rejects(call("mark_attempt",{moduleId:two,attemptId:b,assessment}));

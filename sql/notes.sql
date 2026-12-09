@@ -41,4 +41,7 @@ CREATE TABLE IF NOT EXISTS session_events (
 ALTER TABLE session_events ADD COLUMN IF NOT EXISTS action_index integer;
 CREATE INDEX IF NOT EXISTS session_events_action ON session_events(user_id, session_id, action_index DESC);
 
+CREATE INDEX IF NOT EXISTS session_events_pending_append ON session_events(user_id, session_id, position)
+  WHERE NOT handled AND event_key LIKE 'append/%';
+
 COMMIT;
