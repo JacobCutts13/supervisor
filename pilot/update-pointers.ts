@@ -175,4 +175,22 @@ export function updatePointers(root: HTMLElement, state: () => { modules: Presen
   new MutationObserver(synchronize).observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
   document.addEventListener("scroll", synchronize, { capture: true, passive: true });
   window.addEventListener("resize", synchronize);
+  return function focusAssessment(heading: HTMLElement) {
+    const top = bounds?.top ?? 0;
+    const bottom = bounds?.bottom ?? innerHeight;
+    if (bottom <= top) return;
+    heading.focus({ preventScroll: true });
+    const rect = heading.getBoundingClientRect();
+    const paragraph = heading.nextElementSibling;
+    let end = rect.bottom;
+    if (paragraph) {
+      const body = paragraph.getBoundingClientRect();
+      const lineHeight = parseFloat(getComputedStyle(paragraph).lineHeight) || rect.height;
+      end = Math.min(body.bottom, body.top + 2 * lineHeight);
+    }
+    if (rect.top < top || end > bottom) {
+      const delta = rect.top < top ? rect.top - top : Math.min(rect.top - top, end - bottom);
+      window.scrollBy({ top: delta, behavior: "instant" });
+    }
+  };
 }
