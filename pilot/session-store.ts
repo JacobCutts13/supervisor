@@ -5,6 +5,13 @@ import type { Store } from "./server.js";
 export function sessionStore(userId: string): Store {
  const path = "sessions/" + userId + ".json";
  return {
+      async unchanged(etag) {
+        const blob = await get(path, { access: "private", useCache: false, ifNoneMatch: etag,
+          headers: { "accept-encoding": "identity" } });
+        if (blob?.statusCode === 304) return true;
+        await blob?.stream?.cancel();
+        return false;
+      },
       async load() {
         // Compressed JSON has a weak ETag, which Blob rejects for conditional writes.
         const blob = await get(path, {

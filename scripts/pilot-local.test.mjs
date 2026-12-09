@@ -534,7 +534,9 @@ test("select the second passage, save a note, then reopen the agent reply in a f
   assert.equal(replyTool.name,"reply_to_note");
   const denied = await next.client.callTool({name:"save_note",arguments:{noteId:note.id,widgetKey:"0".repeat(64),message:{id:randomUUID(),body:"forged"}}});
   assert.equal(denied.isError,true);
-  await next(replyTool.name,{noteId:note.id,message:{id:randomUUID(),body:"Compare both occurrences."}});
+  const sessionEvents = () => next("poll_session_events",{sessionId:created.structuredContent.sessionId,waitMs:0});
+  const firstCursor = (await sessionEvents()).events.find(e => e.payload.noteId === note.id).cursor;
+  await next(replyTool.name,{noteId:note.id,eventCursor:firstCursor,message:{id:randomUUID(),body:"Compare both occurrences."}});
   const fresh = await connect();
   const result = await fresh.client.snapshot({moduleId});
   assert.equal(result.structuredContent.notes[0].unread,true);
@@ -574,7 +576,9 @@ test("select the second passage, save a note, then reopen the agent reply in a f
   await fresh("save_note",{widgetKey:created._meta.noteWidgetKey,noteId:overlapId,
     passage:{moduleId,field:note.field,start:6,end:14,quote:"it. Stud"}});
   for (const noteId of [overlapId,note.id]) {
-    await fresh(replyTool.name,{noteId,message:{id:randomUUID(),body:"Another reply."}});
+    await fresh("save_note",{widgetKey:created._meta.noteWidgetKey,noteId,message:{id:randomUUID(),body:"Another question."}});
+    const eventCursor = (await sessionEvents()).events.filter(e => e.payload.noteId === noteId).at(-1).cursor;
+    await fresh(replyTool.name,{noteId,eventCursor,message:{id:randomUUID(),body:"Another reply."}});
   }
   const overlapping = await fresh.client.snapshot({moduleId});
   const {frame: overlapFrame} = await open(fresh.client,overlapping,"light");
@@ -690,6 +694,7 @@ test("unsupported, refused and uncertain final requests retain completion withou
     const receive = mode === "unsupported" ? undefined : () => { messages++; if (mode === "uncertain") throw Error("Lost host response"); return { isError: true }; };
     const created = await client.callTool({ name: "create_modules", arguments: { modules: [{ type: "text", content: { rawText: mode }, knowledgeSourceRefs: [{ knowledgeSourceId: randomUUID() }] }] } });
     const page = await browser.newPage();
+    delete created.structuredContent.sessionId; // Host-cached legacy card.
     const frame = await mountActivity(page, html, {}, created, request => client.callTool(request), receive);
     await frame.getByRole("button", { name: "Continue →", exact: true }).click();
     await frame.getByText(/Say “continue” in chat/).waitFor();
@@ -955,4 +960,176 @@ test("visualizer stores exact source, replays Continue and validates the whole b
   assert.equal((await fresh("answer_question",args)).modules[0].attempts.length,1);
   const other = await (await learner(t, access)).connect();
   await assert.rejects(other("answer_question",args),/unavailable/i);
+});
+
+test("session append retries, early learner events, reconnect and stale replies", { skip: !process.env.SUPERVISOR_SEARCH_TEST_URL }, async t => {
+  process.env.DATABASE_URL = process.env.SUPERVISOR_SEARCH_TEST_URL;
+  const userId = randomUUID(), widgetKey = "a".repeat(64);
+  const access = { userId, noteWidgetKey: widgetKey, validateRefs: async () => {}, evidenceUrl: () => null };
+  const { connect } = await learner(t, access);
+  const call = await connect();
+  const question = { type: "freeText", content: { prompt: "Explain gravity", criteria: "Name the inward acceleration" }, knowledgeSourceRefs: [{ knowledgeSourceId: randomUUID() }] };
+  const create = { modules: [question], requestId: randomUUID() };
+  const first = await call("create_modules", create);
+  const { sessionId } = first, moduleId = first.modules[0].id;
+  assert.equal((await call("create_modules", create)).sessionId, sessionId);
+  assert.notEqual((await call("create_modules", { ...create, requestId: randomUUID() })).sessionId, sessionId);
+  const append = { sessionId, modules: [{ type: "text", content: { rawText: "Second" } }], requestId: randomUUID() };
+  await Promise.all([call("create_modules", append), call("create_modules", append), call("create_modules", { ...append, requestId: randomUUID() })]);
+  assert.equal((await call("show_session", {sessionId})).modules.length, 3);
+  const other = await (await learner(t, { ...access, userId: randomUUID() })).connect();
+  for (const [tool, args] of [["show_session",{sessionId}],["poll_session_events",{sessionId,waitMs:0}],["create_modules",append]]) await assert.rejects(other(tool,args));
+  const id = randomUUID();
+  const answer = { moduleId, attemptId: id, answer: "It points inward" };
+  await call("answer_question", answer);
+  await call("answer_question", answer);
+  const poll = (caller, cursor = 0, waitMs = 0) => caller("poll_session_events", {sessionId,cursor,waitMs});
+  const early = await poll(call);
+  assert.equal(early.events.length, 1);
+  assert.equal(early.events[0].payload.attempt.answer, answer.answer);
+  assert.equal(early.events[0].payload.question.criteria, question.content.criteria);
+  assert.deepEqual(await poll(await connect()), early);
+  assert.deepEqual(await poll(call, early.cursor, 80), {events:[],cursor:early.cursor});
+  const note = { widgetKey, noteId: randomUUID(), passage: {moduleId,field:"prompt",start:0,end:7,quote:"Explain"}, message:{id:randomUUID(),body:"Why?"} };
+  await call("save_note", note);
+  const initial = await poll(call,early.cursor);
+  assert.equal(initial.events[0].payload.message.body,"Why?");
+  await call("save_note", {...note,message:{...note.message,previousBody:"Why?",body:"Which direction?"}});
+  const reply = {noteId:note.noteId,message:{id:randomUUID(),body:"Toward the planet."}};
+  await assert.rejects(call("reply_to_note",reply));
+  await assert.rejects(call("reply_to_note",{...reply,eventCursor:initial.cursor}));
+  const edited = await poll(call,initial.cursor);
+  for (let i=0;i<2;i++) await call("reply_to_note",{...reply,message:{...reply.message,id:randomUUID()},eventCursor:edited.cursor});
+  assert.deepEqual((await call("show_session",{sessionId})).notes[0].messages.map(m=>m.body),["Which direction?","Toward the planet."]);
+});
+
+test("the original session shows feedback and appended work while the learner types", { skip: !process.env.SUPERVISOR_SEARCH_TEST_URL }, async t => {
+  process.env.DATABASE_URL = process.env.SUPERVISOR_SEARCH_TEST_URL;
+  const { chromium } = await import("playwright-core");
+  const { mountActivity } = await import("./module-host.mjs");
+  const widgetKey = "e".repeat(64);
+  const { connect } = await learner(t, { userId: randomUUID(), noteWidgetKey: widgetKey, validateRefs: async () => {}, evidenceUrl: () => null }, await buildWidget());
+  const call = await connect();
+  const question = prompt => ({type:"freeText",content:{prompt,criteria:"Name the direction"},knowledgeSourceRefs:[{knowledgeSourceId:randomUUID()}]});
+  const created = await call.client.callTool({name:"create_modules",arguments:{modules:[question("First direction"),question("Second direction")]}});
+  const { sessionId, modules } = created.structuredContent;
+  const noteId = randomUUID();
+  await call("save_note",{widgetKey,noteId,passage:{moduleId:modules[0].id,field:"prompt",start:0,end:5,quote:"First"},message:{id:randomUUID(),body:"Which reference frame?"}});
+  const opening = await call.client.callTool({name:"show_session",arguments:{sessionId}});
+  const html = (await call.client.readResource({uri:"ui://supervisor/modules.html"})).contents[0].text;
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({viewport:{width:360,height:650}});
+  let messages = 0;
+  const frame = await mountActivity(page,html,{},opening,args=>call.client.callTool(args),()=>{messages++;return {};});
+  const first = frame.getByRole("textbox",{name:"Your answer",exact:true}).first();
+  await first.fill("Inward");
+  await first.press("Control+Enter");
+  await frame.getByRole("button",{name:"Continue →",exact:true}).click();
+  const second = frame.locator('[data-module-id="'+modules[1].id+'"] textarea');
+  await second.fill("unfinished reasoning");
+  const before = await second.evaluate(el => {
+    el.setSelectionRange(3,9);
+    window.scrollTo(0,100);
+    return window.scrollY;
+  });
+  await call("create_modules",{sessionId,requestId:randomUUID(),modules:[question("Third direction")]});
+  const saved = await call("show_session",{sessionId});
+  const attempt = saved.modules[0].attempts[0];
+  await call("mark_attempt",{moduleId:modules[0].id,attemptId:attempt.id,appendRequested:false,assessment:{outcome:"correct",feedback:"It accelerates inward.",explanation:false}});
+  await frame.getByText("It accelerates inward.",{exact:true}).waitFor();
+  assert.deepEqual(await second.evaluate(el=>[el===document.activeElement,el.value,el.selectionStart,el.selectionEnd,scrollY]),[true,"unfinished reasoning",3,9,before]);
+  await second.press("Control+Enter");
+  await frame.getByRole("button",{name:"Continue →",exact:true}).click();
+  await frame.getByText("Third direction",{exact:true}).waitFor();
+  await frame.locator("mark").first().click();
+  const box = frame.getByRole("textbox",{name:"Reply to thread"});
+  await box.fill("another question in progress");
+  const noteScroll = await box.evaluate(el => { el.setSelectionRange(2,7); return scrollY; });
+  const events = await call("poll_session_events",{sessionId,waitMs:0});
+  const eventCursor = events.events.find(e=>e.payload.noteId===noteId).cursor;
+  await call("reply_to_note",{noteId,eventCursor,message:{id:randomUUID(),body:"Use the planet as the reference."}});
+  await frame.getByText("Use the planet as the reference.",{exact:true}).waitFor();
+  assert.deepEqual(await box.evaluate(el=>[el===document.activeElement,el.value,el.selectionStart,el.selectionEnd,scrollY]),[true,"another question in progress",2,7,noteScroll]);
+  assert.equal(messages,0);
+});
+
+test("resume preserves learner order, marking and optional adaptive work across interrupted Blob writes", { skip: !process.env.SUPERVISOR_SEARCH_TEST_URL }, async t => {
+  process.env.DATABASE_URL = process.env.SUPERVISOR_SEARCH_TEST_URL;
+  let state = {}, revision = 0, interrupt = false;
+  const store = { load: async () => ({session: state, etag: String(revision)}), save: async (next, etag) => {
+    if (etag !== String(revision)) throw new BlobPreconditionFailedError();
+    state = structuredClone(next); revision++;
+    if (interrupt) throw Error("Interrupted after Blob commit");
+  }};
+  const widgetKey = "a".repeat(64);
+  const {connect} = await learner(t,{userId:randomUUID(),noteWidgetKey:widgetKey,validateRefs:async()=>{},evidenceUrl:()=>null},"",store);
+  const call = await connect();
+  const question = prompt => ({type:"freeText",content:{prompt,criteria:"Explain"},knowledgeSourceRefs:[{knowledgeSourceId:randomUUID()}]});
+  const {modules, sessionId} = await call("create_modules",{modules:[question("First"),question("Second")]});
+  const [one,two] = modules.map(m=>m.id);
+  const a = randomUUID(), b = randomUUID();
+  interrupt = true;
+  await assert.rejects(call("answer_question",{moduleId:one,attemptId:a,answer:"First answer"}));
+  await assert.rejects(call("answer_question",{moduleId:one,attemptId:randomUUID(),previousAttemptId:a,continue:true,widgetKey}));
+  interrupt = false;
+  const noteId = randomUUID();
+  await call("save_note",{noteId,widgetKey,passage:{moduleId:two,field:"prompt",start:0,end:6,quote:"Second"},message:{id:randomUUID(),body:"Explain this?"}});
+  await call("answer_question",{moduleId:two,attemptId:b,answer:"Second answer"});
+  const poll = async () => (await connect())("poll_session_events",{sessionId,waitMs:0});
+  assert.deepEqual((await poll()).events.map(e=>e.payload.attempt?.id ?? e.payload.noteId ?? e.payload.moduleId),[a,one,noteId,b]);
+  const assessment = {outcome:"correct",feedback:"Saved feedback",explanation:false};
+  interrupt = true;
+  await assert.rejects(call("mark_attempt",{moduleId:one,attemptId:a,assessment,appendRequested:true}));
+  const replay = await poll();
+  assert.deepEqual(replay.events[0].payload.attempt.assessment,assessment);
+  assert.equal(replay.events[0].handled,true);
+  const work = replay.events.at(-1);
+  assert.equal(work.payload.append,true);
+  assert.equal(work.handled,false);
+  const past = await call("poll_session_events",{sessionId,cursor:replay.cursor,waitMs:0});
+  assert.equal(past.events.length,0);
+  assert.equal(past.pendingAppends[0].requestId,work.requestId);
+  assert.equal((await call("mark_attempt",{moduleId:one,attemptId:a,assessment})).requestId,work.requestId);
+  await assert.rejects(call("create_modules",{sessionId,requestId:randomUUID(),modules:[question("Different wording")]}));
+  await assert.rejects(call("create_modules",{sessionId,requestId:work.requestId,modules:[question("Second")]}));
+  const append = {sessionId,requestId:work.requestId,modules:[question("Adaptive follow-up")]};
+  await assert.rejects(call("create_modules",append));
+  assert.equal((await poll()).events.at(-1).handled,true);
+  assert.equal((await call("poll_session_events",{sessionId,cursor:replay.cursor,waitMs:0})).pendingAppends,undefined);
+  interrupt = false;
+  assert.equal((await call("create_modules",append)).modules.length,3);
+  await assert.rejects(call("mark_attempt",{moduleId:two,attemptId:b,assessment}));
+  await call("mark_attempt",{moduleId:two,attemptId:b,assessment,appendRequested:false});
+  await call("mark_attempt",{moduleId:two,attemptId:b,assessment});
+  await assert.rejects(call("create_modules",{...append,requestId:randomUUID()}));
+  await assert.rejects(call("create_modules",{...append,modules:[question("Reworded retry")],requestId:randomUUID()}));
+  assert.equal((await call("create_modules",{...append,requestId:randomUUID(),independent:true})).modules.length,4);
+  assert.equal((await poll()).events.filter(e=>e.payload.append).length,1);
+});
+
+test("idle refresh of a large lesson avoids transferring its Blob body", {skip: !process.env.SUPERVISOR_SEARCH_TEST_URL}, async t => {
+  process.env.DATABASE_URL = process.env.SUPERVISOR_SEARCH_TEST_URL;
+  let state = {}, revision = 0, bytes = 0, checks = 0;
+  const store = {
+    load: async () => { const body = JSON.stringify(state); bytes += Buffer.byteLength(body); return {session: JSON.parse(body),etag:String(revision)}; },
+    unchanged: async etag => {checks++; return etag === String(revision);},
+    save: async next => {state = next; revision++;}
+  };
+  const {connect} = await learner(t,{userId:randomUUID(),validateRefs:async()=>{},evidenceUrl:()=>null},"",store);
+  const call = await connect();
+  const {sessionId} = await call("create_modules",{modules:Array.from({length:12},()=>({type:"text",content:{rawText:"x".repeat(200000)}}))});
+  const start = bytes;
+  const open = await call.client.callTool({name:"show_session",arguments:{sessionId}});
+  const full = bytes-start;
+  const baseline = bytes;
+  for (let i=0;i<10;i++) await call("show_session",{sessionId,version:open._meta.version});
+  const idleBytes = bytes-baseline;
+  assert.equal(checks,10); assert.equal(idleBytes,0);
+  await call("poll_session_events",{sessionId,waitMs:0});
+  const polled = bytes;
+  for (let i=0;i<5;i++) await call("poll_session_events",{sessionId,waitMs:0});
+  assert.equal(bytes-polled,0);
+  assert.ok(full>=2400000);
+  t.diagnostic("Synthetic Blob body bytes: full read " + full + ", ten idle checks " + idleBytes + ", five warm host polls " + (bytes-polled));
 });

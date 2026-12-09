@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { reconcile, lockEvents } from "./session-events.js";
 import { database } from "./search.js";
 import type { ModuleLibrary } from "./modules.js";
 
@@ -105,6 +106,8 @@ export async function writeNote(
   anchor?: Passage,
   entry?: z.infer<typeof message>,
   observedReplyId?: string,
+  library?: ModuleLibrary,
+  eventCursor?: number,
 ) {
   const sql = database();
   const moduleId = await sql.begin(async (tx) => {
@@ -125,9 +128,20 @@ export async function writeNote(
         anchor.quote !== note.quote)
     )
       throw Error("Note ID already used for a different passage.");
+    const batch = library?.batches.find(b => b.modules.some(m => m.id === note.module_id));
+    const sessionId = batch?.sessionId;
     if (entry) {
       const [existing] = await tx`select author,body from note_messages
         where user_id=${userId} and note_id=${noteId} and id=${entry.id}`;
+      if (sessionId && batch && library) {
+        await lockEvents(tx, userId, sessionId);
+        await reconcile(tx, userId, batch, library);
+        if (author === "agent") {
+          const [latest] = await tx`select position from session_events where user_id=${userId} and session_id=${sessionId}
+            and payload->>'noteId'=${noteId} order by position desc limit 1`;
+          if ((latest && eventCursor === undefined) || (eventCursor !== undefined && !existing && Number(latest?.position) !== eventCursor)) throw Error("Note has changed. Poll again.");
+        }
+      } else if (eventCursor !== undefined) throw Error("Note event unavailable.");
       if (!existing && entry.previousBody === undefined) {
         await tx`insert into note_messages(user_id,note_id,id,author,body)
           values (${userId},${noteId},${entry.id},${author},${entry.body})`;
@@ -137,6 +151,18 @@ export async function writeNote(
         if (author !== "user" || entry.previousBody !== existing.body)
           throw Error("Message has changed. Reopen the note.");
         await tx`update note_messages set body=${entry.body} where user_id=${userId} and note_id=${noteId} and id=${entry.id}`;
+      }
+      if (sessionId && eventCursor !== undefined && author === "agent") {
+        await tx`update session_events set handled=true where user_id=${userId} and session_id=${sessionId} and position=${eventCursor}`;
+      }
+      if (sessionId && author === "user" && existing?.body !== entry.body) {
+        await tx`update session_events set handled=true where user_id=${userId} and session_id=${sessionId} and payload->>'noteId'=${noteId} and not handled`;
+        const messages = await tx`select id,author,body from (
+          select id,author,body,position from note_messages where user_id=${userId} and note_id=${noteId}
+          order by position desc limit 12
+        ) recent order by position`;
+        const payload = { noteId, moduleId: note.module_id, field: note.field, start: note.start_offset, end: note.end_offset, quote: note.quote, message: { id: entry.id, body: entry.body }, messages };
+        await tx`insert into session_events(user_id,session_id,payload) values(${userId},${sessionId},${JSON.stringify(payload)}::text::jsonb)`;
       }
     }
     if (observedReplyId) {
@@ -172,10 +198,11 @@ export function noteAccess(userId: string) {
         input.passage,
         input.message,
         input.observedReplyId,
+        library,
       );
     },
-    async reply(noteId: string, entry: { id: string; body: string }) {
-      return writeNote(userId, noteId, "agent", undefined, entry);
+    async reply(noteId: string, entry: { id: string; body: string }, library?: ModuleLibrary, eventCursor?: number) {
+      return writeNote(userId, noteId, "agent", undefined, entry, undefined, library, eventCursor);
     },
   };
 }

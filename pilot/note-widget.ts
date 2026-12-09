@@ -20,17 +20,10 @@ function appendMessage(history: HTMLElement, entry: NoteMessage) {
   return author;
 }
 
+const threadUpdates = new WeakMap<HTMLElement, (note: Note) => void>();
+
 export function updateNoteThread(editor: HTMLElement, note: Note) {
-  const history = editor.querySelector<HTMLElement>(".note-history");
-  if (!history) return;
-  const shown = new Set(Array.from(history.children, line => (line as HTMLElement).dataset.messageId));
-  const atEnd = history.scrollHeight - history.scrollTop - history.clientHeight <= 2;
-  for (const entry of note.messages) {
-    if (entry.author === "agent" && !shown.has(entry.id)) {
-      appendMessage(history, entry);
-      if (atEnd) history.scrollTop = history.scrollHeight;
-    }
-  }
+  threadUpdates.get(editor)?.(note);
 }
 
 export function noteWidget(
@@ -176,8 +169,11 @@ export function noteWidget(
       const history = document.createElement("div");
       history.className = "note-history";
       editor.append(history);
-      for (const entry of note?.messages ?? []) {
+      let displayedNote = note;
+      const rows = new Map<string, HTMLElement>();
+      function addEntry(entry: NoteMessage) {
         const author = appendMessage(history, entry);
+        rows.set(entry.id, author.nextElementSibling as HTMLElement);
         if (entry.author === "user") {
           const editButton = document.createElement("button");
           editButton.type = "button";
@@ -185,10 +181,24 @@ export function noteWidget(
           editButton.title = "Edit note";
           editButton.setAttribute("aria-label", editButton.title);
           editButton.innerHTML = '<svg aria-hidden="true" width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="m4 16-1 5 5-1L21 7l-4-4zM14 6l4 4"/></svg>';
-          editButton.onclick = () => open(anchor, note, entry);
+          editButton.onclick = () => {
+            const latest = displayedNote?.messages.find(message => message.id === entry.id);
+            if (latest) open(anchor, displayedNote, latest);
+          };
           author.append(editButton);
         }
       }
+      for (const entry of note?.messages ?? []) addEntry(entry);
+      threadUpdates.set(editor, latest => {
+        displayedNote = latest;
+        const atEnd = history.scrollHeight - history.scrollTop - history.clientHeight <= 2;
+        for (const entry of latest.messages) {
+          const body = rows.get(entry.id);
+          if (!body) addEntry(entry);
+          else if (body.textContent !== entry.body) body.textContent = entry.body;
+        }
+        if (atEnd) history.scrollTop = history.scrollHeight;
+      });
       const box = document.createElement("textarea");
       box.setAttribute("aria-label", edit ? "Edit your note" : note ? "Reply to thread" : "Add a note");
       box.placeholder = edit ? "Edit your message…" : note ? "Reply to thread…" : "Add a note, or save just the highlight.";
