@@ -427,8 +427,6 @@ export function noteWidget(
           overlayRange.selectNodeContents(mark);
           const note = covering[0];
           open(note, note);
-          for (const other of covering.slice(1))
-            control(editor, other.quote, "↗", () => open(other, other));
         };
         mark.onclick = (e) => {
           if (getSelection()?.isCollapsed) {
@@ -498,11 +496,11 @@ export function noteWidget(
       const quote = value.slice(start, end);
       if (!quote.trim()) return;
       const anchor = { moduleId, field, start, end, quote };
-      const existing = records.find((n) => n.start === start && n.end === end);
+      const existing = records.find((n) => n.start < anchor.end && anchor.start < n.end);
       if (typeof Highlight !== "undefined")
         CSS.highlights.set("note-selection", new Highlight(range.cloneRange()));
       overlayRange = range.cloneRange();
-      open(anchor, existing);
+      open(existing ?? anchor, existing);
     }
     let touch: AbortController | undefined;
     let down: { range: Range; x: number; y: number } | undefined;

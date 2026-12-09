@@ -113,6 +113,13 @@ export async function writeNote(
   const sql = database();
   const moduleId = await sql.begin(async (tx) => {
     if (anchor) {
+      await tx`select pg_advisory_xact_lock(hashtextextended(${JSON.stringify([userId, anchor.moduleId, anchor.field])}, 0))`;
+      const [overlap] = await tx`select id from notes where user_id=${userId}
+        and module_id=${anchor.moduleId} and field=${anchor.field}
+        and start_offset < ${anchor.end} and end_offset > ${anchor.start}
+        and not exists (select 1 from notes where user_id=${userId} and id=${noteId})
+        limit 1`;
+      if (overlap) throw Error("This passage already has a note. Open its highlight to reply.");
       await tx`insert into notes (user_id,id,module_id,field,start_offset,end_offset,quote)
         values (${userId},${noteId},${anchor.moduleId},${anchor.field},${anchor.start},${anchor.end},${anchor.quote})
         on conflict do nothing`;
