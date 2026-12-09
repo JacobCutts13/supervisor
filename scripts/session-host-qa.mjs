@@ -129,6 +129,7 @@ if (process.argv[2] === "serve") {
     const final = JSON.parse(await readFile(eventsFile + ".json","utf8"));
     assert.equal(final.modules.batches.length,1);
     assert.equal(final.modules.batches[0].modules.length,3);
+    assert.equal(new Set(final.modules.batches[0].modules.map(m => m.content.prompt?.trim().toLowerCase())).size,3);
     assert.equal(final.modules.batches[0].sessionId,sessionId);
     assert.ok(final.modules.batches[0].requests["append/" + requestId]);
     const transcript = await readFile(join(dir, "events.log"), "utf8");

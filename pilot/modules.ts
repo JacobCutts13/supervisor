@@ -440,6 +440,11 @@ export function registerModuleTools(
         }
         const { batch, validatedPages } = prepared ??= await prepare();
         if ((target?.modules.length ?? 0) + batch.modules.length > 128) throw Error("Session module limit reached.");
+        if (completesAppend && target) {
+          const prompts = new Set(target.modules.flatMap(m => "prompt" in m.content ? [m.content.prompt.trim().toLowerCase()] : []));
+          if (batch.modules.some(m => "prompt" in m.content && prompts.has(m.content.prompt.trim().toLowerCase())))
+            throw Error("That question is already in the lesson. This pending request is for an additional adaptive module. Create a different question based on the saved answer, using the same requestId.");
+        }
         const updated = { ...(target ?? batch), ...(completesAppend && target && { actions: [...actionOrder(target, library), "appended/" + requestId] }), sessionId: target?.sessionId ?? randomUUID(),
           requests: { ...target?.requests, [key]: fingerprint }, modules: [...(target?.modules ?? []), ...batch.modules] };
         const batches = target ? library.batches.map(b => b === target ? updated : b) : [...library.batches, updated];

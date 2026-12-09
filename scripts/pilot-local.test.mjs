@@ -1092,6 +1092,7 @@ test("resume preserves learner order, marking and optional adaptive work across 
   assert.equal(past.pendingAppends[0].requestId,work.requestId);
   assert.equal((await call("mark_attempt",{moduleId:one,attemptId:a,assessment})).requestId,work.requestId);
   await assert.rejects(call("create_modules",{sessionId,requestId:randomUUID(),modules:[question("Different wording")]}));
+  await assert.rejects(call("create_modules",{sessionId,requestId:work.requestId,modules:[question("Second")]}));
   const append = {sessionId,requestId:work.requestId,modules:[question("Adaptive follow-up")]};
   await assert.rejects(call("create_modules",append));
   assert.equal((await poll()).events.at(-1).handled,true);
