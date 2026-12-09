@@ -38,4 +38,7 @@ CREATE TABLE IF NOT EXISTS session_events (
   UNIQUE (user_id, session_id, event_key)
 );
 
+ALTER TABLE session_events ADD COLUMN IF NOT EXISTS action_index integer;
+CREATE INDEX IF NOT EXISTS session_events_action ON session_events(user_id, session_id, action_index DESC);
+
 COMMIT;

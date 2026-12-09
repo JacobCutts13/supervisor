@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { lockEvents } from "./session-events.js";
+import { reconcile, lockEvents } from "./session-events.js";
 import { database } from "./search.js";
 import type { ModuleLibrary } from "./modules.js";
 
@@ -118,16 +118,18 @@ export async function writeNote(
         anchor.quote !== note.quote)
     )
       throw Error("Note ID already used for a different passage.");
-    const sessionId = library?.batches.find(b => b.modules.some(m => m.id === note.module_id))?.sessionId;
+    const batch = library?.batches.find(b => b.modules.some(m => m.id === note.module_id));
+    const sessionId = batch?.sessionId;
     if (entry) {
       const [existing] = await tx`select author,body from note_messages
         where user_id=${userId} and note_id=${noteId} and id=${entry.id}`;
-      if (sessionId && (author === "user" || eventCursor !== undefined)) {
+      if (sessionId && batch && library) {
         await lockEvents(tx, userId, sessionId);
-        if (author === "agent" && !existing) {
+        await reconcile(tx, userId, batch, library);
+        if (author === "agent") {
           const [latest] = await tx`select position from session_events where user_id=${userId} and session_id=${sessionId}
             and payload->>'noteId'=${noteId} order by position desc limit 1`;
-          if (!latest || Number(latest.position) !== eventCursor) throw Error("Note has changed. Poll again.");
+          if ((latest && eventCursor === undefined) || (eventCursor !== undefined && !existing && Number(latest?.position) !== eventCursor)) throw Error("Note has changed. Poll again.");
         }
       } else if (eventCursor !== undefined) throw Error("Note event unavailable.");
       if (!existing && entry.previousBody === undefined) {

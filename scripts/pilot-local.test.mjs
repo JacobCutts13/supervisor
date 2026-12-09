@@ -534,7 +534,9 @@ test("select the second passage, save a note, then reopen the agent reply in a f
   assert.equal(replyTool.name,"reply_to_note");
   const denied = await next.client.callTool({name:"save_note",arguments:{noteId:note.id,widgetKey:"0".repeat(64),message:{id:randomUUID(),body:"forged"}}});
   assert.equal(denied.isError,true);
-  await next(replyTool.name,{noteId:note.id,message:{id:randomUUID(),body:"Compare both occurrences."}});
+  const sessionEvents = () => next("poll_session_events",{sessionId:created.structuredContent.sessionId,waitMs:0});
+  const firstCursor = (await sessionEvents()).events.find(e => e.payload.noteId === note.id).cursor;
+  await next(replyTool.name,{noteId:note.id,eventCursor:firstCursor,message:{id:randomUUID(),body:"Compare both occurrences."}});
   const fresh = await connect();
   const result = await fresh.client.snapshot({moduleId});
   assert.equal(result.structuredContent.notes[0].unread,true);
@@ -574,7 +576,9 @@ test("select the second passage, save a note, then reopen the agent reply in a f
   await fresh("save_note",{widgetKey:created._meta.noteWidgetKey,noteId:overlapId,
     passage:{moduleId,field:note.field,start:6,end:14,quote:"it. Stud"}});
   for (const noteId of [overlapId,note.id]) {
-    await fresh(replyTool.name,{noteId,message:{id:randomUUID(),body:"Another reply."}});
+    await fresh("save_note",{widgetKey:created._meta.noteWidgetKey,noteId,message:{id:randomUUID(),body:"Another question."}});
+    const eventCursor = (await sessionEvents()).events.filter(e => e.payload.noteId === noteId).at(-1).cursor;
+    await fresh(replyTool.name,{noteId,eventCursor,message:{id:randomUUID(),body:"Another reply."}});
   }
   const overlapping = await fresh.client.snapshot({moduleId});
   const {frame: overlapFrame} = await open(fresh.client,overlapping,"light");
@@ -992,6 +996,7 @@ test("session append retries, early learner events, reconnect and stale replies"
   assert.equal(initial.events[0].payload.message.body,"Why?");
   await call("save_note", {...note,message:{...note.message,previousBody:"Why?",body:"Which direction?"}});
   const reply = {noteId:note.noteId,message:{id:randomUUID(),body:"Toward the planet."}};
+  await assert.rejects(call("reply_to_note",reply));
   await assert.rejects(call("reply_to_note",{...reply,eventCursor:initial.cursor}));
   const edited = await poll(call,initial.cursor);
   for (let i=0;i<2;i++) await call("reply_to_note",{...reply,message:{...reply.message,id:randomUUID()},eventCursor:edited.cursor});
@@ -1047,4 +1052,72 @@ test("the original session shows feedback and appended work while the learner ty
   await frame.getByText("Agent · Use the planet as the reference.",{exact:true}).waitFor();
   assert.deepEqual(await box.evaluate(el=>[el===document.activeElement,el.value,el.selectionStart,el.selectionEnd,scrollY]),[true,"another question in progress",2,7,noteScroll]);
   assert.equal(messages,0);
+});
+
+test("resume preserves learner order, marking and optional adaptive work across interrupted Blob writes", { skip: !process.env.SUPERVISOR_SEARCH_TEST_URL }, async t => {
+  process.env.DATABASE_URL = process.env.SUPERVISOR_SEARCH_TEST_URL;
+  let state = {}, revision = 0, interrupt = false;
+  const store = { load: async () => ({session: state, etag: String(revision)}), save: async (next, etag) => {
+    if (etag !== String(revision)) throw new BlobPreconditionFailedError();
+    state = structuredClone(next); revision++;
+    if (interrupt) throw Error("Interrupted after Blob commit");
+  }};
+  const widgetKey = "a".repeat(64);
+  const {connect} = await learner(t,{userId:randomUUID(),noteWidgetKey:widgetKey,validateRefs:async()=>{},evidenceUrl:()=>null},"",store);
+  const call = await connect();
+  const question = prompt => ({type:"freeText",content:{prompt,criteria:"Explain"},knowledgeSourceRefs:[{knowledgeSourceId:randomUUID()}]});
+  const {modules, sessionId} = await call("create_modules",{modules:[question("First"),question("Second")]});
+  const [one,two] = modules.map(m=>m.id);
+  const a = randomUUID(), b = randomUUID();
+  interrupt = true;
+  await assert.rejects(call("answer_question",{moduleId:one,attemptId:a,answer:"First answer"}));
+  await assert.rejects(call("answer_question",{moduleId:one,attemptId:randomUUID(),previousAttemptId:a,continue:true,widgetKey}));
+  interrupt = false;
+  const noteId = randomUUID();
+  await call("save_note",{noteId,widgetKey,passage:{moduleId:two,field:"prompt",start:0,end:6,quote:"Second"},message:{id:randomUUID(),body:"Explain this?"}});
+  await call("answer_question",{moduleId:two,attemptId:b,answer:"Second answer"});
+  const poll = async () => (await connect())("poll_session_events",{sessionId,waitMs:0});
+  assert.deepEqual((await poll()).events.map(e=>e.payload.attempt?.id ?? e.payload.noteId ?? e.payload.moduleId),[a,one,noteId,b]);
+  const assessment = {outcome:"correct",feedback:"Saved feedback",explanation:false};
+  interrupt = true;
+  await assert.rejects(call("mark_attempt",{moduleId:one,attemptId:a,assessment,appendRequested:true}));
+  const replay = await poll();
+  assert.deepEqual(replay.events[0].payload.attempt.assessment,assessment);
+  assert.equal(replay.events[0].handled,true);
+  const work = replay.events.at(-1);
+  assert.equal(work.payload.append,true);
+  assert.equal(work.handled,false);
+  const append = {sessionId,requestId:work.requestId,modules:[question("Adaptive follow-up")]};
+  await assert.rejects(call("create_modules",append));
+  assert.equal((await poll()).events.at(-1).handled,true);
+  interrupt = false;
+  assert.equal((await call("create_modules",append)).modules.length,3);
+  await call("mark_attempt",{moduleId:two,attemptId:b,assessment});
+  assert.equal((await poll()).events.filter(e=>e.payload.append).length,1);
+});
+
+test("idle refresh of a large lesson avoids transferring its Blob body", {skip: !process.env.SUPERVISOR_SEARCH_TEST_URL}, async t => {
+  process.env.DATABASE_URL = process.env.SUPERVISOR_SEARCH_TEST_URL;
+  let state = {}, revision = 0, bytes = 0, checks = 0;
+  const store = {
+    load: async () => { const body = JSON.stringify(state); bytes += Buffer.byteLength(body); return {session: JSON.parse(body),etag:String(revision)}; },
+    unchanged: async etag => {checks++; return etag === String(revision);},
+    save: async next => {state = next; revision++;}
+  };
+  const {connect} = await learner(t,{userId:randomUUID(),validateRefs:async()=>{},evidenceUrl:()=>null},"",store);
+  const call = await connect();
+  const {sessionId} = await call("create_modules",{modules:Array.from({length:12},()=>({type:"text",content:{rawText:"x".repeat(200000)}}))});
+  const start = bytes;
+  const open = await call.client.callTool({name:"show_session",arguments:{sessionId}});
+  const full = bytes-start;
+  const baseline = bytes;
+  for (let i=0;i<10;i++) await call("show_session",{sessionId,version:open._meta.version});
+  const idleBytes = bytes-baseline;
+  assert.equal(checks,10); assert.equal(idleBytes,0);
+  await call("poll_session_events",{sessionId,waitMs:0});
+  const polled = bytes;
+  for (let i=0;i<5;i++) await call("poll_session_events",{sessionId,waitMs:0});
+  assert.equal(bytes-polled,0);
+  assert.ok(full>=2400000);
+  t.diagnostic("Synthetic Blob body bytes: full read " + full + ", ten idle checks " + idleBytes + ", five warm host polls " + (bytes-polled));
 });

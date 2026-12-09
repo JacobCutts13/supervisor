@@ -7,28 +7,62 @@ export async function lockEvents(tx: postgres.TransactionSql, userId: string, se
   await tx`select pg_advisory_xact_lock(hashtextextended(${userId + "/" + sessionId}, 0))`;
 }
 
-// Attempts commit in Blob. Reconcile from that durable source even after a process crash.
-export async function readEvents(userId: string, batch: ModuleBatch, library: ModuleLibrary, cursor: number) {
+// Batches predating the action log retain their persisted attempt and continue order.
+export function actionOrder(batch: ModuleBatch, library: ModuleLibrary): string[] {
+  if (batch.actions) return batch.actions;
+  const ids = new Set(batch.modules.map(m => m.id));
+  return [
+    ...library.attempts.filter(a => ids.has(a.moduleId)).map(a => "attempt/" + a.id),
+    ...(batch.continuedModuleIds ?? []).map(id => "continue/" + id),
+    ...library.attempts.filter(a => ids.has(a.moduleId) && a.assessment).map(a => "mark/" + a.id),
+  ];
+}
+
+// The caller holds the session lock. A high-water mark on journal rows lets a
+// delayed Blob snapshot safely arrive after a newer writer has already reconciled.
+export async function reconcile(tx: postgres.TransactionSql, userId: string, batch: ModuleBatch, library: ModuleLibrary) {
   const sessionId = batch.sessionId!;
-  return database().begin(async tx => {
-    await lockEvents(tx, userId, sessionId);
-    const [counts] = await tx`select count(*) filter (where event_key like 'attempt/%')::int as attempts,
-      count(*) filter (where event_key like 'continue/%')::int as continued from session_events
-      where user_id=${userId} and session_id=${sessionId}`;
-    const modules = new Map(batch.modules.map(m => [m.id, m]));
-    const events: { event_key: string; payload: object }[] = library.attempts.filter(a => modules.has(a.moduleId)).slice(counts.attempts).flatMap(attempt => {
-      const module = modules.get(attempt.moduleId);
-      if (!module) return [];
-      return [{ event_key: "attempt/" + attempt.id, payload: { attempt, moduleId: module.id, type: module.type, ...(module.type === "freeText" && { question: module.content, knowledgeSourceRefs: module.knowledgeSourceRefs }) } }];
-    });
-    for (const moduleId of (batch.continuedModuleIds ?? []).slice(counts.continued)) {
-      events.push({ event_key: "continue/" + moduleId, payload: { moduleId, continued: true } });
+  const actions = actionOrder(batch, library);
+  const [row] = await tx`select coalesce(max(action_index),0) as applied from session_events
+    where user_id=${userId} and session_id=${sessionId}`;
+  if (row.applied >= actions.length) return;
+  const modules = new Map(batch.modules.map(m => [m.id, m]));
+  const attempts = new Map(library.attempts.map(a => [a.id, a]));
+  for (let index = row.applied; index < actions.length; index++) {
+    const key = actions[index];
+    const [kind, id] = key.split("/");
+    const position = index + 1;
+    if (kind === "appended") {
+      await tx`update session_events set handled=true, action_index=${position}
+        where user_id=${userId} and session_id=${sessionId} and event_key=${"append/" + id}`;
+      continue;
     }
-    if (events.length) await tx`insert into session_events(user_id,session_id,event_key,payload)
-      select ${userId},${sessionId},e.event_key,e.payload from jsonb_to_recordset(${JSON.stringify(events)}::text::jsonb) as e(event_key text,payload jsonb)
-      where not exists (select 1 from session_events s where s.user_id=${userId} and s.session_id=${sessionId} and s.event_key=e.event_key)
-      on conflict do nothing`;
-    return pageEvents(tx, userId, sessionId, cursor);
+    const attempt = attempts.get(id);
+    if (kind === "mark") {
+      if (!attempt?.assessment) throw Error("Saved assessment unavailable.");
+      await tx`update session_events set handled=true, action_index=${position},
+        payload=jsonb_set(payload,'{attempt,assessment}',${JSON.stringify(attempt.assessment)}::text::jsonb)
+        where user_id=${userId} and session_id=${sessionId} and event_key=${"attempt/" + id}`;
+      if (attempt.appendRequestId) {
+        const payload = { append: true, moduleId: attempt.moduleId, attemptId: id, assessment: attempt.assessment };
+        await tx`insert into session_events(user_id,session_id,event_key,request_id,payload,action_index)
+          values(${userId},${sessionId},${"append/" + attempt.appendRequestId},${attempt.appendRequestId},${JSON.stringify(payload)}::text::jsonb,${position}) on conflict do nothing`;
+      }
+      continue;
+    }
+    const module = attempt && modules.get(attempt.moduleId);
+    const payload = kind === "continue" ? { moduleId: id, continued: true } :
+      { attempt, moduleId: module?.id, type: module?.type, ...(module?.type === "freeText" && { question: module.content, knowledgeSourceRefs: module.knowledgeSourceRefs }) };
+    await tx`insert into session_events(user_id,session_id,event_key,payload,action_index)
+      values(${userId},${sessionId},${key},${JSON.stringify(payload)}::text::jsonb,${position})
+      on conflict (user_id,session_id,event_key) do update set action_index=excluded.action_index`;
+  }
+}
+
+export async function syncEvents(userId: string, batch: ModuleBatch, library: ModuleLibrary) {
+  return database().begin(async tx => {
+    await lockEvents(tx, userId, batch.sessionId!);
+    await reconcile(tx, userId, batch, library);
   });
 }
 
@@ -39,16 +73,17 @@ function pageEvents(sql: postgres.Sql | postgres.TransactionSql, userId: string,
 
 const activeWaits = new Map<string, number>();
 
-export async function pollEvents(userId: string, batch: ModuleBatch, library: ModuleLibrary, cursor: number, waitMs: number, signal: AbortSignal) {
+export async function pollEvents(userId: string, sessionId: string, cursor: number, waitMs: number, signal: AbortSignal, prepare: () => Promise<void>) {
   const active = activeWaits.get(userId) ?? 0;
   if (active >= 4) throw Error("Too many active polls. Retry after an existing wait ends.");
   activeWaits.set(userId, active + 1);
   try {
     const deadline = Date.now() + waitMs;
-    let events = await readEvents(userId, batch, library, cursor);
+    await prepare();
+    let events = await pageEvents(database(), userId, sessionId, cursor);
     while (!events.length && Date.now() < deadline) {
       await delay(Math.min(2000, deadline - Date.now()), undefined, { signal });
-      events = await pageEvents(database(), userId, batch.sessionId!, cursor);
+      events = await pageEvents(database(), userId, sessionId, cursor);
     }
     return { events: Array.from(events), cursor: Number(events.at(-1)?.cursor ?? cursor) };
   } finally {

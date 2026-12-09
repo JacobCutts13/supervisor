@@ -236,3 +236,9 @@ alias. On December 7, the existing connector successfully reconnected through
 Google. The subsequent authenticated search failed because the production Blob
 store was suspended. Restore storage and repeat the tool check before recording
 a successful Google-backed search. See the [Google signup verification](docs/google-signup-verification.md).
+
+For the PR70 recovery update, reapply `sql/notes.sql` before switching application versions. It adds the indexed `action_index` checkpoint to an existing journal. Drain older writers before enabling the new version so every new answer, continue, mark and requested append uses the same Blob action order. Historical batches retain their recorded events and cursors. Earlier snapshots that lack action order can recover attempts and continues only in the order available from their separate arrays.
+
+For an adaptive addition, set `appendRequested: true` on `mark_attempt`, then process the independent append event with its sessionId and requestId. A plain mark completes without creating append work. Journaled note replies require the matching event cursor. Legacy notes with no journal entry still accept the original reply form.
+
+A warm worker retains ETags and module IDs for up to 256 learner/session pairs. With an unchanged Blob, the original card and a host that already reconciled that version each make a conditional origin read. An unchanged card still reads its session notes from PostgreSQL to detect new replies. Cold workers and changed lessons reload the learner Blob. An active long poll reads PostgreSQL at most every two seconds during its wait.

@@ -17,6 +17,7 @@ import { registerSourceTools, type SourceAccess } from "./sources.js";
 import { registerFeedbackTool } from "./feedback.js";
 import { registerNoteTools } from "./note-tools.js";
 export type Store = {
+  unchanged?: (etag: string) => Promise<boolean>;
   load: () => Promise<{ session: Session; etag?: string }>;
   save: (s: Session, etag?: string) => Promise<void>;
 };
