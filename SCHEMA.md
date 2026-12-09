@@ -62,9 +62,9 @@ Multiple-choice answer arrays are nonempty, unique, in range and canonicalized i
 
 ### Written attempts
 
-`freeText` modules contain `prompt`, `criteria` and the same knowledge source references as other modules. `answer_question` accepts an exact `answer` string with stable `attemptId` and, for follow-ups, `previousAttemptId`. Stored attempts retain the original answer, predecessor, timestamp and server-derived `assisted` flag. The first attempt is independent; subsequent attempts are assisted.
+`freeText` modules contain `prompt`, `criteria` and the same knowledge source references as other modules. `answer_question` accepts an exact `answer` string with stable `attemptId`. Stored attempts retain the original answer, predecessor, timestamp and server-derived `assisted` flag. The first attempt is independent; subsequent attempts are assisted.
 
-The model-only `mark_attempt` tool accepts `moduleId`, `attemptId` and an assessment with `outcome` (`correct`, `partial`, `incorrect`, `unassessable`), `feedback`, optional `followUp` and `explanation`. Identical marking retries are idempotent; conflicting markings and unmarked stale attempts are rejected. Marking is immutable. The server does not grade text. Completion requires the latest marked attempt, no pending follow-up, and the app's completion capability.
+The model-only `mark_attempt` tool accepts `moduleId`, `attemptId` and an assessment with `outcome` (`correct`, `partial`, `incorrect`, `unassessable`), `feedback`, and `explanation`. Identical marking retries are idempotent; conflicting markings and unmarked stale attempts are rejected. Marking is immutable. The server does not grade text. Continue requires the latest saved attempt ID and the app's completion capability. Historical follow-up prompts and responses retain their note anchors.
 
 Notes can anchor `prompt`, or immutable `answer:<attemptId>`, `feedback:<attemptId>` and `followUp:<attemptId>` fields. Validation resolves the attempt within the owned module before comparing the exact quoted span.
 

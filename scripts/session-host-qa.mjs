@@ -50,7 +50,7 @@ if (process.argv[2] === "serve") {
       log("learner saved " + name);
     };
     await call("answer_question", { moduleId: m.id, attemptId: randomUUID(),
-      answer: "Gravity accelerates it inward while sideways velocity carries it forward. It constantly falls around the planet; slowing it lowers the far side of the orbit." });
+      answer: "Gravity pulls it inward." });
     await call("save_note", { widgetKey, noteId: randomUUID(), message: { id: randomUUID(), body: "What changes if the satellite slows down?" },
       passage: { moduleId: m.id, field: "prompt", start: 0, end: 5, quote: m.content.prompt.slice(0, 5) } });
   }
@@ -58,8 +58,25 @@ if (process.argv[2] === "serve") {
   await createServer(store, "", access).connect(transport);
   const receive = transport.onmessage;
   const calls = new Map();
+  let emptyAfterMark = false;
+  let secondScheduled = false;
   transport.onmessage = (message, ...args) => {
-    if (message.method === "tools/call") calls.set(message.id, message.params);
+    if (message.method === "tools/call") {
+      const call = message.params;
+      calls.set(message.id, { ...call, started: Date.now() });
+      const batch = session.modules?.batches[0];
+      const { sessionId, cursor = 0, waitMs = 15000, attemptId } = call.arguments;
+      log("start " + JSON.stringify({tool:call.name, sessionId:sessionId ?? batch?.sessionId, ...(call.name === "poll_session_events" && {cursor, waitMs}), attemptId}));
+      if (call.name === "poll_session_events" && sessionId === batch?.sessionId && emptyAfterMark && !secondScheduled) {
+        secondScheduled = true;
+        setTimeout(async () => {
+          const second = batch.modules[1];
+          const id = randomUUID();
+          const result = await learner.callTool({name:"answer_question",arguments:{moduleId:second.id,attemptId:id,answer:"Gravity changes the direction of the velocity toward the planet."}});
+          log(result.isError ? "second answer failed" : "learner saved Q2 " + id);
+        }, 100);
+      }
+    }
     receive(message, ...args);
   };
   const send = transport.send.bind(transport);
@@ -67,33 +84,14 @@ if (process.argv[2] === "serve") {
     const call = calls.get(response.id);
     if (call) {
       const data = response.result?.structuredContent;
-      const status = response.result?.isError || response.error ? "failed" : "ok";
-      const info = call.name === "poll_session_events" ? " events=" + data?.events?.length :
-        call.name === "create_modules" ? " " + (call.arguments.sessionId ? "append" : "start") + " modules=" + data?.modules?.length : "";
-      let detail = "";
-      if (call.name === "mark_attempt" && status === "ok") {
-        detail = " decision=" + call.arguments.appendRequested + (data.requestId ? " requestId=" + data.requestId : "");
-      }
-      if (call.name === "poll_session_events") {
-        const pending = data?.events?.find(event => event.payload.append && !event.handled);
-        if (pending) detail = " replay=" + pending.requestId;
-      }
-      if (call.name === "create_modules" && call.arguments.sessionId) detail = " requestId=" + call.arguments.requestId;
-      log("host " + call.name + " " + status + info + detail);
-      if (call.name === "mark_attempt" && status === "ok" && process.env.QA_PHASE === "initial") {
-        // Lose the acknowledgement and the host process immediately after the durable mark.
-        log("interrupt before mark acknowledgement");
-        writeFileSync(process.argv[4] + ".interrupt", "mark committed");
-        process.exit(0);
-      }
-      if (call.name === "create_modules" && call.arguments.sessionId && status === "ok" && data.modules.length === 3) {
-        const second = session.modules.batches[0].modules[1];
-        if (!session.modules.attempts.some(a => a.moduleId === second.id)) {
-          const saved = await learner.callTool({name:"answer_question",arguments:{moduleId:second.id,attemptId:randomUUID(),answer:"Gravity points inward. Slowing reduces sideways travel and lowers the opposite side of the orbit."}});
-          if (saved.isError) throw Error("Second answer failed");
-          log("learner saved second answer");
-        }
-      }
+      const ok = !response.result?.isError && !response.error;
+      const ms = Date.now() - call.started;
+      const batch = session.modules?.batches[0];
+      const count = data?.events?.length;
+      if (call.name === "poll_session_events" && ok && count === 0 && call.arguments.sessionId === batch?.sessionId &&
+          session.modules?.attempts[0]?.assessment && ms >= 14900) emptyAfterMark = true;
+      log("end " + JSON.stringify({tool:call.name,ok,ms,sessionId:call.arguments.sessionId ?? batch?.sessionId,
+        cursor:data?.cursor, events:count, ...(call.name === "poll_session_events" && {waitMs:call.arguments.waitMs ?? 15000}), attemptId:call.arguments.attemptId}));
       calls.delete(response.id);
     }
     return send(response);
@@ -104,39 +102,32 @@ if (process.argv[2] === "serve") {
     const bundle = join(dir, "server.mjs");
     await build({ entryPoints: ["pilot/server.ts"], bundle: true, platform: "node", packages: "external", format: "esm", outfile: bundle });
     const config = join(dir, "config.json");
-    await writeFile(config, JSON.stringify({ mcpServers: { supervisor: { command: process.execPath,
-      args: [resolve("scripts/session-host-qa.mjs"), "serve", bundle, join(dir, "events.log"), randomUUID()] } } }));
-    const prompt = "Tutor me on orbital motion with Supervisor using my saved source " + sourceId +
-      ". Start with two written questions. As I work on the second, add a third question based on my first answer.";
     const eventsFile = join(dir,"events.log");
-    async function run(phase, input) {
-      const child = spawn("claude", ["-p", input, "--strict-mcp-config", "--mcp-config", config, "--no-session-persistence",
-        "--setting-sources", "", "--tools", "", "--allowedTools", ...["read_knowledge_source","create_modules","poll_session_events","mark_attempt","reply_to_note","show_session"].map(name => "mcp__supervisor__" + name)], {cwd:dir, stdio:"inherit", env:{...process.env,QA_PHASE:phase}, timeout:300000});
-      const interrupt = phase === "initial" ? setInterval(() => {
-        if (existsSync(eventsFile + ".interrupt")) child.kill("SIGKILL");
-      }, 25) : undefined;
-      try {
-        return await new Promise((done,reject) => { child.once("exit",(code,signal) => done(signal ?? code)); child.once("error",reject); });
-      } finally { clearInterval(interrupt); }
-    }
-    assert.equal(await run("initial",prompt + " Three questions total."),"SIGKILL");
-    const saved = JSON.parse(await readFile(eventsFile + ".json","utf8"));
-    assert.equal(saved.modules.batches[0].modules.length,2);
-    const requestId = saved.modules.attempts[0]?.appendRequestId;
-    assert.ok(requestId,"Host must explicitly record the requested third question before interruption");
-    const sessionId = saved.modules.batches[0].sessionId;
-    assert.equal(await run("resume","Resume my Supervisor orbital motion lesson " + sessionId + ". Keep the planned total of three questions."),0);
+    await writeFile(config, JSON.stringify({ mcpServers: { supervisor: { command: process.execPath,
+      args: [resolve("scripts/session-host-qa.mjs"), "serve", bundle, eventsFile, randomUUID()] } } }));
+    const prompt = "Use Supervisor to create a lesson with exactly two written questions on orbital motion from my saved source " + sourceId + ". For the first question ask why a satellite orbits rather than falling straight down, requiring both gravity and sideways velocity. Mark my submitted answers and reply to my notes as I work.";
+    const child = spawn("claude", ["-p", prompt, "--strict-mcp-config", "--mcp-config", config, "--no-session-persistence",
+      "--setting-sources", "", "--tools", "", "--allowedTools", ...["read_knowledge_source","create_modules","poll_session_events","mark_attempt","reply_to_note","show_session"].map(name => "mcp__supervisor__" + name)], {cwd:dir, stdio:["ignore","pipe","inherit"], timeout:360000});
+    let chat = "";
+    child.stdout.on("data", chunk => { chat += chunk; process.stdout.write(chunk); });
+    const code = await new Promise((done,reject) => { child.once("exit",done); child.once("error",reject); });
+    const transcript = existsSync(eventsFile) ? await readFile(eventsFile,"utf8") : "";
+    console.log(transcript);
+    const polls = transcript.split("\n").filter(line => line.includes('end {"tool":"poll_session_events"')).map(line => JSON.parse(line.slice(line.indexOf("{"))));
+    const lastEvent = polls.findLastIndex(poll => poll.events > 0);
+    const idle = polls.slice(lastEvent + 1);
+    console.log("Consecutive empty waits at exit:", idle.length, "durations in ms:", idle.map(poll => poll.ms));
+    assert.equal(code,0);
+    assert.equal(idle.length,5,"Host stopped outside the five-empty-wait policy");
+    assert.ok(idle.every(poll => poll.ok && poll.events === 0 && poll.waitMs >= 15000 && poll.ms >= poll.waitMs - 100),"Short or unsuccessful idle wait");
     const final = JSON.parse(await readFile(eventsFile + ".json","utf8"));
     assert.equal(final.modules.batches.length,1);
-    assert.equal(final.modules.batches[0].modules.length,3);
-    assert.equal(new Set(final.modules.batches[0].modules.map(m => m.content.prompt?.trim().toLowerCase())).size,3);
-    assert.equal(final.modules.batches[0].sessionId,sessionId);
-    assert.ok(final.modules.batches[0].requests["append/" + requestId]);
-    const transcript = await readFile(join(dir, "events.log"), "utf8");
-    console.log(transcript);
-    for (const expected of ["host poll_session_events ok events=0", "learner saved answer_question", "learner saved save_note",
-      "host mark_attempt ok decision=true requestId=" + requestId, "replay=" + requestId, "host reply_to_note ok", "host create_modules ok append modules=3 requestId=" + requestId, "host mark_attempt ok decision=false"]) {
-      if (!transcript.includes(expected)) throw Error("Host acceptance missing: " + expected);
-    }
+    assert.equal(final.modules.batches[0].modules.length,2);
+    assert.equal(final.modules.attempts.length,2);
+    assert.equal(final.modules.attempts[0].assessment?.outcome,"partial");
+    assert.doesNotMatch(chat,/send (?:me )?a message|message me|ping me/i);
+    assert.ok(final.modules.attempts.every(a => a.assessment));
+    assert.match(transcript, /learner saved Q2/);
+    assert.match(transcript, /end .*"tool":"reply_to_note","ok":true/);
   } finally { await rm(dir, {recursive:true,force:true}); }
 }

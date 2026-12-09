@@ -51,14 +51,21 @@ for (const width of [360,640]) for (const colorScheme of ['light','dark']) test(
  release();if(colorScheme==="light") await frame.getByText(/press Send/).waitFor();await frame.getByText('1 of 1 answered · 1 awaiting marking',{exact:true}).waitFor();assert.equal(calls.length,1);const args=calls[0].arguments;
  await input.evaluate(()=>window.disconnect());
  assert.equal(args.answer,raw);assert.equal(messages.length,1);await checkSubmitted();
- assert.equal(await submit.getAttribute('aria-busy'),'true');assert.equal(await frame.getByRole('textbox').count(),1);
- const attempt={id:args.attemptId,moduleId:'question',answer:args.answer,choiceIndices:[],attemptedAt:'2026-01-01',assessment:{outcome:'partial',feedback:'Consider a rhombus.',followUp:'What about angles?',explanation:false}};
- await frame.locator('main').evaluate((_,attempt)=>window.deliverAssessment({attempts:[attempt]}),attempt);await frame.getByText('What about angles?',{exact:true}).waitFor();await frame.getByText('1 of 1 answered · 1 with follow-up',{exact:true}).waitFor();await checkSubmitted();
+ const pending = frame.getByRole('status').filter({hasText:'Awaiting feedback'});
+ await pending.waitFor();
+ assert.equal(await frame.getByRole('button',{name:'Continue →',exact:true}).isEnabled(),true);
+ if(process.env.SUPERVISOR_MARK_EVIDENCE && colorScheme==='light') await page.screenshot({path:process.env.SUPERVISOR_MARK_EVIDENCE+'/pending-'+width+'.png'});
+ await page.emulateMedia({reducedMotion:'reduce'});
+ assert.equal(await pending.evaluate(el=>getComputedStyle(el,'::before').animationName),'none');assert.equal(await frame.getByRole('textbox').count(),1);
+ const attempt={id:args.attemptId,moduleId:'question',answer:args.answer,choiceIndices:[],attemptedAt:'2026-01-01',assessment:{outcome:'partial',feedback:'Consider a rhombus.',explanation:false}};
+ await frame.locator('main').evaluate((_,attempt)=>window.deliverAssessment({attempts:[attempt]}),attempt);await frame.getByText('1 of 1 answered',{exact:true}).waitFor();await checkSubmitted();
  assert.equal(await frame.getByRole('region',{name:'Partially correct'}).isVisible(),true);
- await checkEditableAnswer(frame, 'Your follow-up response');
- const followUp=frame.getByRole('textbox',{name:'Your follow-up response'});
- await followUp.fill('My draft');await followUp.focus();
- await frame.locator('main').evaluate((_,attempt)=>window.deliverAssessment({attempts:[attempt]}),attempt);acknowledge();assert.equal(await followUp.inputValue(),'My draft');assert.equal(await followUp.evaluate(el=>el===document.activeElement),true);assert.equal(await frame.getByText('Consider a rhombus.',{exact:true}).count(),1);assert.equal(await frame.getByText('Next module',{exact:true}).count(),0);
+ if(process.env.SUPERVISOR_MARK_EVIDENCE && colorScheme==='light') await page.screenshot({path:process.env.SUPERVISOR_MARK_EVIDENCE+'/partial-'+width+'.png'});
+ acknowledge();
+ assert.equal(await pending.count(),0);
+ await frame.getByRole('status').filter({hasText:'Feedback received. Consider a rhombus.'}).waitFor({state:'attached'});
+ assert.equal(await frame.locator('textarea:enabled').count(),0);
+ assert.equal(await frame.getByText('Next module',{exact:true}).count(),0);
 });
 
 for (const width of [360,640]) for (const theme of ['light','dark']) test(`written assessment hierarchy, mixed progress and notes ${width} ${theme}`, async t=>{
@@ -67,10 +74,10 @@ for (const width of [360,640]) for (const theme of ['light','dark']) test(`writt
  const module={id:'written',type:'freeText',content:{prompt,criteria:'Reason clearly'},knowledgeSourceRefs:[{anchor:{page:1}}],attempts:[]};
  const choice={id:'choice',type:'multipleChoice',content:{prompt:'Choose one',choices:['One','Two']},knowledgeSourceRefs:[],attempts:[{id:'mc',choiceIndices:[0],correct:true}]};
  const outcomes=['correct','partial','incorrect','unassessable'];
- module.attempts=outcomes.map((outcome,i)=>({id:'a'+i,moduleId:module.id,answer:i===3?'First line\r\n  **Response** 3':'Response '+i,choiceIndices:[],attemptedAt:'2026-01-01',assessment:{outcome,feedback:'Feedback '+i,followUp:i===3?'Explain your reasoning.':undefined,explanation:false}}));
+ module.attempts=outcomes.map((outcome,i)=>({id:'a'+i,moduleId:module.id,answer:i===3?'First line\r\n  **Response** 3':'Response '+i,choiceIndices:[],attemptedAt:'2026-01-01',assessment:{outcome,feedback:'Feedback '+i,followUp:i===2?'Explain your reasoning.':undefined,explanation:false}}));
  const writes=[];
  const frame=await mountActivity(page,await buildWidget(),{}, {content:[],structuredContent:{modules:[module,choice],notes:[]},_meta:{noteWidgetKey:'synthetic',evidencePreviews:{written:[{title:'Source',page:1,excerpt:'Recovery.'}]}}},async request=>{writes.push(request);const a=request.arguments;return {content:[],structuredContent:{note:{id:a.noteId,...a.passage,messages:[{...a.message,author:"user"}],unread:false}}};},undefined,{theme});
- await frame.getByText('2 of 2 answered · 1 with follow-up',{exact:true}).waitFor();
+ await frame.getByText('2 of 2 answered',{exact:true}).waitFor();
  assert.equal(await frame.getByText(/Set complete/).count(),0);
  for(const label of ['Correct','Partially correct','Incorrect','Not yet assessable']) await frame.getByRole('region',{name:label,exact:true}).waitFor();
  assert.equal(await frame.getByRole('button',{name:'Source 1',exact:true}).count(),1,'module provenance is not falsely repeated on learner answers');
@@ -79,7 +86,7 @@ for (const width of [360,640]) for (const theme of ['light','dark']) test(`writt
  assert.equal(await frame.locator('.question-prompt').evaluate(el=>getComputedStyle(el).fontSize),'14px');
  const styles=await frame.locator('.assessment').evaluateAll(els=>els.map(el=>({background:getComputedStyle(el).backgroundColor,border:getComputedStyle(el).borderColor})));
  assert.notDeepEqual(styles[0],styles[1]);assert.notDeepEqual(styles[0],styles[2]);assert.deepEqual(styles[1],styles[3]);
- for(const [text,field] of [['**Response** 3','answer:a3'],['Feedback 3','feedback:a3'],['Explain your reasoning.','followUp:a3'],['Walk through recovery.','prompt']]) {
+ for(const [text,field] of [['**Response** 3','answer:a3'],['Feedback 3','feedback:a3'],['Explain your reasoning.','followUp:a2'],['Walk through recovery.','prompt']]) {
   const geometry=await frame.locator('[data-module-id=written]').boundingBox();
   const passage=frame.getByText(text,{exact:field!=='answer:a3'});await passage.scrollIntoViewIfNeeded();await passage.evaluate((el,quote)=>{const range=document.createRange();const start=el.textContent.indexOf(quote);range.setStart(el.firstChild,start);range.setEnd(el.firstChild,start+quote.length);getSelection().removeAllRanges();getSelection().addRange(range);el.closest('.markdown').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));},text);
   const box=frame.getByRole('textbox',{name:'Add a note'});await box.fill('Check this');await frame.getByRole('button',{name:/Save/}).click();await frame.locator('mark').filter({hasText:text}).waitFor();

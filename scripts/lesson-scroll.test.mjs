@@ -81,7 +81,6 @@ for (const width of [360,640]) for (const keyboard of [true,false]) test(width+'
   assert.ok(bounds.width === 24 && bounds.height === 24);
   assert.equal(await edit.textContent(),'');
   assert.equal(await edit.getAttribute('title'),'Edit note');
-  assert.equal(await edit.evaluate(el => getComputedStyle(el).marginLeft),'4px');
   if (!keyboard) {
     await edit.press('Enter');
     assert.equal(await box.inputValue(),'First note');

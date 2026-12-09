@@ -1025,6 +1025,8 @@ test("the original session shows feedback and appended work while the learner ty
   const first = frame.getByRole("textbox",{name:"Your answer",exact:true}).first();
   await first.fill("Inward");
   await first.press("Control+Enter");
+  await frame.getByRole("status").filter({hasText:"Awaiting feedback"}).waitFor();
+  if (process.env.SUPERVISOR_MARK_EVIDENCE) await page.screenshot({path:process.env.SUPERVISOR_MARK_EVIDENCE+"/session-pending.png"});
   await frame.getByRole("button",{name:"Continue →",exact:true}).click();
   const second = frame.locator('[data-module-id="'+modules[1].id+'"] textarea');
   await second.fill("unfinished reasoning");
@@ -1036,7 +1038,7 @@ test("the original session shows feedback and appended work while the learner ty
   await call("create_modules",{sessionId,requestId:randomUUID(),modules:[question("Third direction")]});
   const saved = await call("show_session",{sessionId});
   const attempt = saved.modules[0].attempts[0];
-  await call("mark_attempt",{moduleId:modules[0].id,attemptId:attempt.id,appendRequested:false,assessment:{outcome:"correct",feedback:"It accelerates inward.",explanation:false}});
+  await call("mark_attempt",{moduleId:modules[0].id,attemptId:attempt.id,assessment:{outcome:"correct",feedback:"It accelerates inward.",explanation:false}});
   await frame.getByText("It accelerates inward.",{exact:true}).waitFor();
   assert.deepEqual(await second.evaluate(el=>[el===document.activeElement,el.value,el.selectionStart,el.selectionEnd,scrollY]),[true,"unfinished reasoning",3,9,before]);
   await second.press("Control+Enter");
@@ -1054,7 +1056,7 @@ test("the original session shows feedback and appended work while the learner ty
   assert.equal(messages,0);
 });
 
-test("resume preserves learner order, marking and optional adaptive work across interrupted Blob writes", { skip: !process.env.SUPERVISOR_SEARCH_TEST_URL }, async t => {
+test("resume preserves learner order, marking and requested additions across interrupted Blob writes", { skip: !process.env.SUPERVISOR_SEARCH_TEST_URL }, async t => {
   process.env.DATABASE_URL = process.env.SUPERVISOR_SEARCH_TEST_URL;
   let state = {}, revision = 0, interrupt = false;
   const store = { load: async () => ({session: state, etag: String(revision)}), save: async (next, etag) => {
@@ -1063,7 +1065,8 @@ test("resume preserves learner order, marking and optional adaptive work across 
     if (interrupt) throw Error("Interrupted after Blob commit");
   }};
   const widgetKey = "a".repeat(64);
-  const {connect} = await learner(t,{userId:randomUUID(),noteWidgetKey:widgetKey,validateRefs:async()=>{},evidenceUrl:()=>null},"",store);
+  const userId = randomUUID();
+  const {connect} = await learner(t,{userId,noteWidgetKey:widgetKey,validateRefs:async()=>{},evidenceUrl:()=>null},"",store);
   const call = await connect();
   const question = prompt => ({type:"freeText",content:{prompt,criteria:"Explain"},knowledgeSourceRefs:[{knowledgeSourceId:randomUUID()}]});
   const {modules, sessionId} = await call("create_modules",{modules:[question("First"),question("Second")]});
@@ -1080,32 +1083,48 @@ test("resume preserves learner order, marking and optional adaptive work across 
   assert.deepEqual((await poll()).events.map(e=>e.payload.attempt?.id ?? e.payload.noteId ?? e.payload.moduleId),[a,one,noteId,b]);
   const assessment = {outcome:"correct",feedback:"Saved feedback",explanation:false};
   interrupt = true;
-  await assert.rejects(call("mark_attempt",{moduleId:one,attemptId:a,assessment,appendRequested:true}));
+  await assert.rejects(call("mark_attempt",{moduleId:one,attemptId:a,assessment}));
   const replay = await poll();
   assert.deepEqual(replay.events[0].payload.attempt.assessment,assessment);
   assert.equal(replay.events[0].handled,true);
-  const work = replay.events.at(-1);
-  assert.equal(work.payload.append,true);
-  assert.equal(work.handled,false);
-  const past = await call("poll_session_events",{sessionId,cursor:replay.cursor,waitMs:0});
-  assert.equal(past.events.length,0);
-  assert.equal(past.pendingAppends[0].requestId,work.requestId);
-  assert.equal((await call("mark_attempt",{moduleId:one,attemptId:a,assessment})).requestId,work.requestId);
-  await assert.rejects(call("create_modules",{sessionId,requestId:randomUUID(),modules:[question("Different wording")]}));
-  await assert.rejects(call("create_modules",{sessionId,requestId:work.requestId,modules:[question("Second")]}));
-  const append = {sessionId,requestId:work.requestId,modules:[question("Adaptive follow-up")]};
-  await assert.rejects(call("create_modules",append));
-  assert.equal((await poll()).events.at(-1).handled,true);
-  assert.equal((await call("poll_session_events",{sessionId,cursor:replay.cursor,waitMs:0})).pendingAppends,undefined);
+  assert.equal(replay.events.length,4);
+  assert.deepEqual(await call("poll_session_events",{sessionId,cursor:replay.cursor,waitMs:0}),{events:[],cursor:replay.cursor});
   interrupt = false;
-  assert.equal((await call("create_modules",append)).modules.length,3);
-  await assert.rejects(call("mark_attempt",{moduleId:two,attemptId:b,assessment}));
-  await call("mark_attempt",{moduleId:two,attemptId:b,assessment,appendRequested:false});
+  await call("mark_attempt",{moduleId:one,attemptId:a,assessment});
   await call("mark_attempt",{moduleId:two,attemptId:b,assessment});
-  await assert.rejects(call("create_modules",{...append,requestId:randomUUID()}));
-  await assert.rejects(call("create_modules",{...append,modules:[question("Reworded retry")],requestId:randomUUID()}));
-  assert.equal((await call("create_modules",{...append,requestId:randomUUID(),independent:true})).modules.length,4);
-  assert.equal((await poll()).events.filter(e=>e.payload.append).length,1);
+  assert.equal((await call("show_session",{sessionId})).modules.length,2);
+  // Simulate a lesson written before marking stopped requesting additions.
+  const legacyId = randomUUID(), requestId = randomUUID();
+  const original = state.modules.attempts.find(attempt => attempt.id === a);
+  original.appendRequestId = requestId;
+  original.assessment.followUp = "Which direction?";
+  state.modules.attempts.push({...original,id:legacyId,answer:"  Inward.",previousAttemptId:a,assisted:true,
+    assessment:{outcome:"correct",feedback:"Yes.",explanation:false}});
+  revision++;
+  const {default: postgres} = await import("postgres");
+  const db = postgres(process.env.DATABASE_URL);
+  t.after(() => db.end());
+  await db`insert into session_events(user_id,session_id,event_key,payload) values
+    (${userId},${sessionId},${"append/" + requestId},'{"append":true}')`;
+  assert.equal((await poll()).events.some(event => event.payload.append),false);
+  assert.deepEqual(await call("poll_session_events",{sessionId,cursor:replay.cursor,waitMs:0}),{events:[],cursor:replay.cursor});
+  for (const [field,start,quote] of [["followUp:"+a,6,"direction"],["answer:"+legacyId,2,"Inward"]]) {
+    await call("save_note",{noteId:randomUUID(),widgetKey,passage:{moduleId:one,field,start,end:start+quote.length,quote},
+      message:{id:randomUUID(),body:"Saved passage"}});
+  }
+  const reopened = await (await connect())("show_session",{sessionId});
+  assert.deepEqual(reopened.modules[0].attempts.map(attempt => attempt.answer),["First answer","  Inward."]);
+  assert.equal(reopened.modules[0].attempts[0].assessment.followUp,"Which direction?");
+  assert.deepEqual(reopened.notes.filter(n=>n.moduleId===one).map(n=>[n.field,n.start]).sort(),[["answer:"+legacyId,2],["followUp:"+a,6]]);
+  await assert.rejects(call("create_modules",{sessionId,requestId,modules:[question("Obsolete follow-up")]}),/expired/i);
+  assert.equal((await call("show_session",{sessionId})).modules.length,2);
+  const append = {sessionId,requestId:randomUUID(),modules:[question("Requested practice")]};
+  assert.equal((await call("create_modules",append)).modules.length,3);
+  assert.equal((await call("create_modules",append)).modules.length,3);
+  state.modules.attempts.find(attempt => attempt.id === a).appendRequestId = append.requestId;
+  revision++;
+  assert.equal((await call("create_modules",append)).modules.length,3);
+  assert.equal((await poll()).events.filter(e=>e.payload.append).length,0);
 });
 
 test("idle refresh of a large lesson avoids transferring its Blob body", {skip: !process.env.SUPERVISOR_SEARCH_TEST_URL}, async t => {

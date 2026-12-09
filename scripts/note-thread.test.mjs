@@ -8,7 +8,7 @@ for (const [width, theme, latest] of [[240, 'dark', 'Snapshot edit'], [640, 'lig
   test('anchored thread at ' + width + 'px in ' + theme, async t => {
     const browser = await chromium.launch();
     t.after(() => browser.close());
-    const page = await browser.newPage({viewport: {width, height: 600}});
+    const page = await browser.newPage({viewport: {width, height: 600}, hasTouch: width === 360});
     const quote = 'The copper vane turns east.';
     const module = {id:'reading', type:'text', content:{rawText:quote + ' Its tail catches the wind.'}, attempts:[], knowledgeSourceRefs:[]};
     const note = {id:'thread', moduleId:module.id, field:'text', start:0, end:quote.length, quote, messages:[
@@ -41,6 +41,31 @@ for (const [width, theme, latest] of [[240, 'dark', 'Snapshot edit'], [640, 'lig
     assert.ok(await reply.isDisabled());
     if (process.env.SUPERVISOR_THREAD_EVIDENCE)
       await page.screenshot({path:process.env.SUPERVISOR_THREAD_EVIDENCE+'/'+width+'-'+theme+'.png',clip:{x:0,y:0,width,height:470}});
+    const edit = frame.getByRole('button',{name:'Edit note'});
+    const row = frame.locator('[data-message-id="question"]');
+    assert.equal(await edit.count(),1);
+    const opacity = () => edit.evaluate(el => getComputedStyle(el).opacity);
+    const initial = await edit.boundingBox(), bounds = await row.boundingBox();
+    assert.ok(Math.abs(initial.x + initial.width - bounds.x - bounds.width) < 1);
+    if (width === 360) {
+      assert.equal(await opacity(),'1');
+      assert.ok(initial.width >= 44 && initial.height >= 44);
+    } else {
+      assert.equal(await opacity(),'0');
+      const relativeGeometry = () => edit.evaluate(el => {
+        const button = el.getBoundingClientRect(), line = el.closest('[data-message-id]').getBoundingClientRect();
+        return [button.x-line.x,button.y-line.y,line.width,line.height];
+      });
+      const beforeHover = await relativeGeometry();
+      await row.hover();
+      assert.equal(await opacity(),'1');
+      assert.deepEqual(await relativeGeometry(),beforeHover);
+      if (process.env.SUPERVISOR_THREAD_EVIDENCE) await page.screenshot({path:process.env.SUPERVISOR_THREAD_EVIDENCE+'/hover-'+width+'-'+theme+'.png',clip:{x:0,y:0,width,height:470}});
+      await page.mouse.move(0,0);
+      await box.press('Shift+Tab');
+      assert.ok(await edit.evaluate(el=>el.matches(':focus-visible')));
+      assert.equal(await opacity(),'1');
+    }
     await box.fill('wind'.repeat(75));
     const incoming = Array.from({length:24}, (_, i) => ({id:'incoming-'+i, author:'agent', body:'Observation '+i+' '+ 'wind'.repeat(75)}));
     const publish = () => page.evaluate(result => {

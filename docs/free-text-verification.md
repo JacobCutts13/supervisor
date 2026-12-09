@@ -2,7 +2,7 @@
 
 Approved vocabulary: `freeText`, `answer_question`, `mark_attempt`.
 
-The host receives the question, criteria, source references and saved attempts, assesses the learner, and calls `mark_attempt`. The server validates ownership, exact attempt identity and immutable marking, then persists the assessment using the existing conditional Blob write. It runs no inference. First attempts are independent; subsequent attempts retain their predecessor and are assisted. Submission does not advance the module. A follow-up stays in the same card; Continue becomes available after a marking without a follow-up.
+The host receives the question, criteria, source references and saved attempts, assesses the learner, and calls `mark_attempt`. The server validates ownership, exact attempt identity and immutable marking, then persists the assessment using the existing conditional Blob write. It runs no inference. Each new question accepts one written answer. Historical assisted responses retain their predecessor. Continue becomes available after the save, including while feedback is pending.
 
 ## Transport decision
 
@@ -14,7 +14,7 @@ This is a polling-backed event stream, not instantaneous push. Persistence-to-de
 
 ## Evidence
 
-- `scripts/free-text.test.mjs`: actual MCP tools with isolated stores; original whitespace/injection-like answer preserved, retries, conflicting submissions/markings, conditional-write conflicts, learner isolation and assisted follow-up.
+- `scripts/free-text.test.mjs`: actual MCP tools with isolated stores; original whitespace/injection-like answer preserved, retries, conflicting submissions/markings, conditional-write conflicts, learner isolation and rejection of additional answers.
 - `scripts/attempt-events.test.mjs`: real HTTP/SSE handler with storage boundary fixture; rejects invalid signatures, filters module scope, reconnects to recover a marking persisted while disconnected.
 - `scripts/free-text-ui.test.mjs`: real built widget and AppBridge, with transport/model fixtures. Four width/theme cases cover labelled multiline composer, Enter newline, modifier Enter submit, IME/repeat guards, stable loading button width, no submission-only progression, duplicate feedback, and draft/focus retention.
 - Existing shared-control comparison tests use independent actual support-app captures. Written composer now uses the same shared textarea CSS rather than note-specific selectors.
@@ -23,7 +23,7 @@ Real Claude web setup on 2026-12-04 created synthetic source `2e320c5f-d496-5146
 
 ## Remaining acceptance before merge
 
-Deploy after independent review and prove actual Claude web and Desktop separately: signup/auth, freeText module, answer, explicit Send if staged, host mark_attempt, feedback in original iframe, follow-up, finish. Exercise two subjects with partial/confident misconception/unusual correct/injection answers. Measure cold/warm sample counts and p95 acknowledgement, receipt-render, persistence and host latency separately.
+Deploy after independent review and prove actual Claude web and Desktop separately: signup/auth, freeText module, answer, explicit Send if staged, host mark_attempt, feedback in original iframe, then finish. Exercise two subjects with partial/confident misconception/unusual correct/injection answers. Measure cold/warm sample counts and p95 acknowledgement, receipt-render, persistence and host latency separately.
 
 Long-lived cards show a disconnected notice when the stream fails. “Reconnect feedback” replays the exact last answer idempotently through the authenticated app tool to obtain a fresh scoped grant after expiry. Automatic grant renewal is not implemented. Production streaming/proxy behavior and account-deletion during an open stream need acceptance. No production deployment has been performed for this branch.
 

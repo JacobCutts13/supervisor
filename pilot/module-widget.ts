@@ -463,10 +463,9 @@ export function mountModules(
     let progressText =
       answered + " of " + questions.length + " answered";
     const awaiting = questions.filter(q => q.type === "freeText" && q.attempts.length && !q.attempts.at(-1)?.assessment && !pending.has(q.id) && !failures.has(q.id)).length;
-    const followUps = questions.filter(q => q.type === "freeText" && q.attempts.at(-1)?.assessment?.followUp).length;
     const saving = questions.filter(q => pending.has(q.id)).length;
     const failed = questions.filter(q => failures.has(q.id)).length;
-    progressText += [saving && `${saving} saving`, failed && `${failed} not confirmed`, awaiting && `${awaiting} awaiting marking`, followUps && `${followUps} with follow-up`].filter(Boolean).map(text => " · " + text).join("");
+    progressText += [saving && `${saving} saving`, failed && `${failed} not confirmed`, awaiting && `${awaiting} awaiting marking`].filter(Boolean).map(text => " · " + text).join("");
     const currentIndex = modules.findIndex((m) => !continued.has(m.id));
     const visible =
       currentIndex < 0 ? modules : modules.slice(0, currentIndex + 1);
@@ -706,7 +705,7 @@ export function mountModules(
       }
       if (
         reading ||
-        ((sessionId || module.type !== "freeText" || (module.attempts.at(-1)?.assessment && !module.attempts.at(-1)?.assessment?.followUp)) && module.attempts.length > 0 &&
+        (module.attempts.length > 0 &&
           !pending.has(module.id) &&
           !failures.has(module.id))
       ) {

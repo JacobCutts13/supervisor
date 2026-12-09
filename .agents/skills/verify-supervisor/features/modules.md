@@ -4,7 +4,7 @@
 
 Ask for study modules. A new batch reveals its first module only. Choose **Continue** after a text module. Checking a question saves and shows its grade, then advances automatically after a brief reading pause. Already-loaded cards reveal locally while ordered writes save progress in the background. Failed saves retain visible cards and expose an explicit retry. Earlier cards retain their feedback, sources and notes. Reopen study in a fresh chat to restore the reveal position and saved feedback.
 
-Written answers and follow-ups show “Write your answer…” inside the empty field. Screen readers identify the field as “Your answer” or “Your follow-up response” while typing.
+Written answers show “Write your answer…” inside the empty field. Screen readers identify the field as “Your answer” while typing.
 
 For a session card the active tutor can append modules while the learner works. A cached legacy card still uses host messaging when it reaches the end. Reopening and retrying an uncertain save never automatically resend a host message. There is no fixed question count or teaching policy.
 
@@ -66,13 +66,13 @@ Text module Continue reveals immediately, with no tool round trip on the reveal 
 
 ## Written answers (draft acceptance)
 
-`freeText` uses the shared multiline composer. Enter inserts a newline; modifier Enter submits. The answer is retained optimistically with a stable attempt ID; failed writes retry the same attempt. The host marks it with `mark_attempt`; a scoped SSE channel delivers durable marking to the original card. Follow-ups remain within the question and are recorded as assisted attempts. Continue is deliberate after marking without a follow-up.
+`freeText` uses the shared multiline composer. Enter inserts a newline; modifier Enter submits. The answer is retained optimistically with a stable attempt ID; failed writes retry the same attempt. The host marks it with `mark_attempt`; a scoped SSE channel delivers durable marking to the original card. Continue is available after the answer is saved. Historical assisted attempts and their note anchors remain readable.
 
 Run `node --test scripts/free-text.test.mjs scripts/free-text-ui.test.mjs scripts/attempt-events.test.mjs`. These prove persistence, transport and widget behavior with host fixtures, not actual Claude assessment. Follow the pending native acceptance and limitations in `docs/free-text-verification.md` before claiming production support. No `show_module` or module-read progression is involved.
 
 ### Written practice hierarchy and progress
 
-Practice counts both question types once; follow-up attempts do not increase the denominator. Qualifiers distinguish saving, unconfirmed, awaiting marking and follow-up states. Mixed sets must not display a multiple-choice-only completion score. Authored prompt paragraphs remain distinct without editing raw offsets. Submitted answers retain their exact text in the disabled composer. The assessment appears beneath the answer, and only an actual follow-up opens another editable field. Submitting automatically requests marking after save confirmation; module provenance appears once beside the prompt.
+Practice counts both question types once; follow-up attempts do not increase the denominator. Qualifiers distinguish saving, unconfirmed, and awaiting feedback. Mixed sets must not display a multiple-choice-only completion score. Authored prompt paragraphs remain distinct without editing raw offsets. Submitted answers retain their exact text in the disabled composer. The assessment appears beneath the answer. Submitting automatically requests marking after save confirmation; module provenance appears once beside the prompt.
 
 `free-text-ui.test.mjs` additionally covers all four assessment outcomes at 360/640 light/dark, saved notes on written answer/feedback/follow-up and prompt raw offsets, stable geometry after highlight saves, and same-attempt failure retry. `docs/practice-ui-audit.md` records live reference provenance and native-host limitations.
 
@@ -91,3 +91,5 @@ The visualizer browser regression checks label bounds with the diagram font, usi
 On a host offering fullscreen, reveal two diagrams and use the keyboard to expand the second. Check that only that diagram and its controls are visible, that the SVG fits without an inner scrollbar, and that the slider still changes steps. Return using the widget control, then repeat using the host’s exit control. Check the selected step, keyboard focus and saved caption note on return. On an inline-only host or after a declined request, verify the inline diagram and slider remain usable. Record the host and deployed revision for native acceptance.
 
 For anchored note threads, open an existing highlight with Enter. Check the passage quote, distinct You and Agent messages, empty Reply disabled, the learner message edit button, and the compact reply field. Use the lesson scroll regression for delayed replies and edits.
+
+The edit action sits at the right of each learner message. Chromium checks row hover, keyboard focus, touch target size and editing the latest saved body.

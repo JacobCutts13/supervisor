@@ -8,7 +8,7 @@ import { build } from 'esbuild';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { BlobPreconditionFailedError } from '@vercel/blob';
-test('written attempts preserve originals, isolate learners, replay safely and retain assisted follow-ups', async t => {
+test('written attempts preserve originals, isolate learners, replay safely and reject additional answers', async t => {
  const dir=await mkdtemp(join(process.cwd(),'.free-test-')); t.after(()=>rm(dir,{recursive:true,force:true}));
  await build({entryPoints:['pilot/server.ts','pilot/state.ts','pilot/attempt-links.ts'],bundle:true,packages:'external',platform:'node',format:'esm',outdir:dir});
  const {createServer}=await import(pathToFileURL(join(dir,'server.js')));
@@ -26,21 +26,18 @@ test('written attempts preserve originals, isolate learners, replay safely and r
  const renewed=await a.call('answer_question',input);assert.ok(!renewed.isError);assert.deepEqual(JSON.parse(renewed._meta.attemptEvents),created.structuredContent.modules.map(m=>m.id));assert.equal(a.session().modules.attempts.length,1);
  assert.ok((await a.call('answer_question',{...input,answer:'different'})).isError);
  assert.ok((await b.call('answer_question',input)).isError);
- const assessment={outcome:'partial',feedback:'Equal sides alone also describes a rhombus.',followUp:'What must be true of the angles?',explanation:false};
+ const assessment={outcome:'partial',feedback:'Equal sides alone also describes a rhombus.',explanation:false};
  assert.ok((await b.call('mark_attempt',{moduleId,attemptId,assessment})).isError);
  a.conflict();assert.ok(!(await a.call('mark_attempt',{moduleId,attemptId,assessment})).isError);
  assert.ok(!(await a.call('mark_attempt',{moduleId,attemptId,assessment})).isError);
  assert.ok((await a.call('mark_attempt',{moduleId,attemptId,assessment:{...assessment,outcome:'correct'}})).isError);
  assert.ok((await a.call('answer_question',{moduleId,attemptId:randomUUID(),continue:true,widgetKey:'test'})).isError);
- const followId=randomUUID();assert.ok(!(await a.call('answer_question',{moduleId,attemptId:followId,previousAttemptId:attemptId,answer:'Four right angles.'})).isError);
- assert.equal(a.session().modules.attempts[1].assisted,true);
- assert.ok((await a.call('answer_question',{moduleId,attemptId:randomUUID(),previousAttemptId:attemptId,answer:'stale'})).isError);
- assert.ok(!(await a.call('mark_attempt',{moduleId,attemptId:followId,assessment:{outcome:'correct',feedback:'Together those properties define a square.',explanation:false}})).isError);
+ assert.ok((await a.call('answer_question',{moduleId,attemptId:randomUUID(),previousAttemptId:attemptId,answer:'Four right angles.'})).isError);
  assert.equal(a.session().modules.attempts[0].answer,answer);
- const continuation={moduleId,attemptId:randomUUID(),previousAttemptId:followId,continue:true,widgetKey:'test'};
+ const continuation={moduleId,attemptId:randomUUID(),previousAttemptId:attemptId,continue:true,widgetKey:'test'};
  assert.ok(!(await a.call('answer_question',continuation)).isError);
  assert.ok(!(await a.call('answer_question',continuation)).isError);
- assert.equal(a.session().modules.attempts.length,2);
+ assert.equal(a.session().modules.attempts.length,1);
  assert.deepEqual(a.session().modules.batches[0].continuedModuleIds,[moduleId]);
  const {attemptLink,verifyAttemptGrant}=await import(pathToFileURL(join(dir,'attempt-links.js')));
  const url=attemptLink('https://example.com','secret','a'.repeat(64),[moduleId]);const grant=new URL(url).searchParams.get('grant');
