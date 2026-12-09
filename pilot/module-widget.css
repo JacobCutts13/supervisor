@@ -293,7 +293,11 @@ main[data-modules] .ui-button.module-continue { display: flex; width: fit-conten
 .update-pointers button { pointer-events: auto; background: Canvas; color: CanvasText; border: 1px solid GrayText; border-radius: 12px; font: inherit; font-size: 12px; padding: 4px 8px; }
 
 .update-pointers:has(button:not([hidden])) { max-width: 100%; }
-body:has(.note-editor:not([hidden])) .update-pointers { bottom: auto; top: 2px; }
+.update-pointers { inset-inline-start: 8px; }
+.update-pointers button { position: absolute; }
+.update-pointers button:first-child { top: 0; inset-inline-end: 0; }
+.update-pointers button:last-child { bottom: 0; inset-inline-end: 0; }
+.update-pointers button:nth-child(2) { bottom: 0; inset-inline-start: 0; }
 
 .update-viewport { position: fixed; inset: 0; pointer-events: none; visibility: hidden; }
 .update-pointers[hidden] { display: none; }

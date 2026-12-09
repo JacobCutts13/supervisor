@@ -64,7 +64,7 @@ for (const width of [360,640]) for (const colorScheme of ['light','dark']) test(
  if(process.env.SUPERVISOR_MARK_EVIDENCE && colorScheme==='light') await page.screenshot({path:process.env.SUPERVISOR_MARK_EVIDENCE+'/partial-'+width+'.png'});
  acknowledge();
  assert.equal(await pending.count(),0);
- await frame.getByRole('status').filter({hasText:'Feedback received. Consider a rhombus.'}).waitFor({state:'attached'});
+ await frame.getByRole('status').filter({hasText:'Feedback received.'}).waitFor({state:'attached'});
  assert.equal(await frame.locator('textarea:enabled').count(),0);
  assert.equal(await frame.getByText('Next module',{exact:true}).count(),1);
 });
@@ -259,7 +259,7 @@ test('a delayed successful save leaves the learner at the module they moved to',
  assert.equal(calls.length,1);
 });
 
-for (const activation of ['Control+Enter','Meta+Enter','click']) test('marked written submission focuses the visible next heading once with '+activation, async t => {
+for (const activation of ['Control+Enter','Meta+Enter','click']) test('marked written submission focuses the visible assessment heading once with '+activation, async t => {
  const browser = await chromium.launch();
  t.after(() => browser.close());
  const page = await browser.newPage({viewport:{width:360,height:600}});
@@ -269,6 +269,7 @@ for (const activation of ['Control+Enter','Meta+Enter','click']) test('marked wr
    {id:'written',type:'freeText',content:{prompt:'Initial response'}},
    {id:'next',type:'text',content:{rawText:'Next passage. '.repeat(250)}},
  ].map(m=>({...m,knowledgeSourceRefs:[],attempts:[]}));
+ if (activation === "click") modules.pop(); // Final question has no next module.
  const requested = Promise.withResolvers(), saved = Promise.withResolvers();
  let writes = 0, attemptId;
  const html=(await buildWidget()).replace('<script>','<script>window.EventSource=class { constructor(){window.mark=data=>this.onmessage({data:JSON.stringify(data)});} close(){} };');
@@ -280,7 +281,7 @@ for (const activation of ['Control+Enter','Meta+Enter','click']) test('marked wr
  await input.fill('One answer');
  await input.evaluate(el=>{
    window.headingVisits=0;
-   document.addEventListener('focusin',event=>{if(event.target.matches('h2') && event.target.closest('article')?.querySelector('[data-module-id=next]')) window.headingVisits++;});
+   document.addEventListener('focusin',event=>{if(event.target.matches('[data-assessment-id]')) window.headingVisits++;});
  });
  if(activation==='click') await frame.getByRole('button',{name:'Submit answer',exact:true}).click();
  else await input.press(activation);
@@ -289,11 +290,14 @@ for (const activation of ['Control+Enter','Meta+Enter','click']) test('marked wr
  saved.resolve();
  await frame.getByRole('button',{name:'Awaiting feedback'}).waitFor();
  assert.equal(await frame.locator('[data-module-id=next]').count(),0);
- await input.evaluate((_,id)=>window.mark({attempts:[{moduleId:'written',id,answer:'One answer',assessment:{outcome:'correct',feedback:'Yes'}}]}),attemptId);
- const heading=frame.locator('article:has([data-module-id=next]) h2:focus');
+ await input.evaluate((_,id)=>window.mark({attempts:[{moduleId:'written',id,answer:'One answer',assessment:{outcome:'correct',feedback:'An explanation. '.repeat(60)}}]}),attemptId);
+ const heading=frame.locator('[data-assessment-id]:focus');
  await heading.waitFor();
  const rect=await heading.boundingBox();
  assert.ok(rect.y>=0 && rect.y+rect.height<=600,JSON.stringify(rect));
  assert.equal(await heading.evaluate(()=>window.headingVisits),1);
+ assert.equal(await frame.locator("[data-module-id=next]").count(),activation === "click" ? 0 : 1);
+ const body=await heading.locator("..").locator("p").boundingBox();
+ assert.ok(body.y + 36 <= 601, JSON.stringify(body));
  assert.equal(writes,1);
 });

@@ -130,7 +130,7 @@ export function freeTextWidget(app: App, write: (request: Parameters<App["callSe
       const awaiting = Boolean(latest && !latest.assessment && !busy && !failed);
       retryButton.hidden = !failed || editable?.input.value !== previousSubmission?.answer;
       if (awaitingMark && latest?.assessment) {
-        announcement.textContent = "Feedback received. " + latest.assessment.feedback;
+        announcement.textContent = "Feedback received.";
       }
       awaitingMark = awaiting;
       submit.setAttribute("aria-label", awaiting ? "Awaiting feedback" : "Submit answer");

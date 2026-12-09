@@ -109,9 +109,9 @@ export function mountModules(
     writeSlots.delete(key);
     return response;
   }
-  const submissions = new Map<string, { navigation: number; scroll: number; next?: string }>();
+  const submissions = new Map<string, { navigation: number; scroll: number }>();
   const freeText = freeTextWidget(app, write, (moduleId, saving, failed) => {
-    if (saving) submissions.set(moduleId, { navigation, scroll: scrollY, next: modules[modules.findIndex(m => m.id === moduleId) + 1]?.id });
+    if (saving) submissions.set(moduleId, { navigation, scroll: scrollY });
     if (!saving && !failed) continued.add(moduleId);
     if (saving) pending.add(moduleId); else pending.delete(moduleId);
     if (failed) failures.set(moduleId, "Could not confirm the saved answer."); else failures.delete(moduleId);
@@ -416,15 +416,14 @@ export function mountModules(
     return Boolean((!selection?.isCollapsed && element?.closest(".markdown") && root.contains(element))
       || root.querySelector(".note-editor:not([hidden])"));
   }
-  function revealModule(id: string, focusTarget: "heading" | "card" | false) {
+  function revealModule(id: string, focusCard: boolean) {
     const card = root.querySelector<HTMLElement>('[data-module-id="' + CSS.escape(id) + '"]');
     if (!card) return;
     const target = card.closest("article")!;
     card.classList.add("module-reveal");
-    if (focusTarget) {
-      const focus = focusTarget === "heading" ? target.querySelector("h2") ?? card : card;
-      focus.tabIndex = -1;
-      focus.focus({ preventScroll: true });
+    if (focusCard) {
+      card.tabIndex = -1;
+      card.focus({ preventScroll: true });
       target.scrollIntoView({ behavior: "instant", block: "start" });
     }
   }
@@ -694,7 +693,7 @@ export function mountModules(
             if (next) continued.add(module.id);
             render();
             if (next && firstReveal) {
-              revealModule(next.id, !passageInteractionActive() && "card");
+              revealModule(next.id, !passageInteractionActive());
             }
             try {
               optimisticAttempts.set(module.id, attemptId);
@@ -807,10 +806,14 @@ export function mountModules(
       if (target instanceof HTMLElement && target.tagName === active?.tagName && target.textContent === active.textContent) target.focus({ preventScroll: true });
     }
     for (const [moduleId, submitted] of submissions) {
-      if (pending.has(moduleId) || !modules.find(m => m.id === moduleId)?.attempts.at(-1)?.assessment) continue;
+      const attempt = modules.find(m => m.id === moduleId)?.attempts.at(-1);
+      if (pending.has(moduleId) || !attempt?.assessment) continue;
       submissions.delete(moduleId);
       const focusedModule = document.activeElement?.closest<HTMLElement>("[data-module-id]")?.dataset.moduleId;
-      if (submitted.next && (!focusedModule || focusedModule === moduleId) && navigation === submitted.navigation && Math.abs(scrollY - submitted.scroll) < 2 && !document.hidden && !passageInteractionActive()) revealModule(submitted.next, "heading");
+      if ((!focusedModule || focusedModule === moduleId) && navigation === submitted.navigation && Math.abs(scrollY - submitted.scroll) < 2 && !document.hidden && !passageInteractionActive()) {
+        const heading = root.querySelector<HTMLElement>('[data-assessment-id="' + CSS.escape(attempt.id) + '"]');
+        if (heading) focusAssessment(heading);
+      }
     }
   }
   async function refreshSession() {
@@ -831,7 +834,7 @@ export function mountModules(
     } catch { /* Reconnect on the next refresh. */ }
     finally { if (root.isConnected && sessionId) setTimeout(refreshSession, 6000); }
   }
-  updatePointers(root, () => ({ modules, notes }), async destination => {
+  const focusAssessment = updatePointers(root, () => ({ modules, notes }), async destination => {
     if (!widgetKey) throw Error("Widget unavailable.");
     if (destination.noteId) {
       const response = await app.callServerTool({ name: "save_note", arguments: { noteId: destination.noteId, observedReplyId: destination.id, widgetKey } });

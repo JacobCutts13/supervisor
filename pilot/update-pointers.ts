@@ -8,7 +8,7 @@ type Destination = { element: HTMLElement; id: string; moduleId: string; noteId?
 export function updatePointers(root: HTMLElement, state: () => { modules: PresentedModule[]; notes: Note[] }, acknowledge: (destination: Destination) => Promise<void>) {
   const controls = document.createElement("nav");
   controls.className = "update-pointers";
-  controls.setAttribute("aria-label", "Study updates");
+  controls.setAttribute("aria-label", "Unread note replies");
   // Implicit-root intersections include ancestor iframe clipping, even when the
   // host origin prevents access to its scroll position or viewport.
   const viewport = document.createElement("div");
@@ -149,14 +149,10 @@ export function updatePointers(root: HTMLElement, state: () => { modules: Presen
     const top = bounds?.top ?? 0;
     const bottom = bounds?.bottom ?? innerHeight;
     controls.hidden = Boolean(bounds && (!bounds.width || !bounds.height));
-    if (root.querySelector(".note-editor:not([hidden])")) {
-      controls.style.top = top + 2 + "px";
-      controls.style.bottom = "auto";
-    } else {
-      controls.style.top = "auto";
-      controls.style.bottom = Math.max(0, innerHeight - bottom) + 8 + "px";
-    }
+    controls.style.top = top + 8 + "px";
+    controls.style.bottom = Math.max(0, innerHeight - bottom) + 8 + "px";
     for (const d of destinations) {
+      if (!d.noteId) continue;
       const rect = d.element.getBoundingClientRect();
       const history = d.element.closest(".note-history")?.getBoundingClientRect();
       if (rect.bottom <= Math.max(top, history?.top ?? top)) above.push(d);
@@ -166,8 +162,8 @@ export function updatePointers(root: HTMLElement, state: () => { modules: Presen
     below.sort((a,b) => a.element.getBoundingClientRect().top - b.element.getBoundingClientRect().top);
     for (const [button, group, direction] of [[up, above, "above"], [down, below, "below"]] as const) {
       button.hidden = !group.length;
-      const label = group.length + (group.length === 1 ? " update " : " updates ") + direction;
-      button.setAttribute("aria-label", label);
+      const label = group.length + (group.length === 1 ? " unread reply" : " unread replies");
+      button.setAttribute("aria-label", label + " " + direction);
       button.querySelector(".ui-label")!.textContent = label;
     }
     back.hidden = !restore;
@@ -175,4 +171,22 @@ export function updatePointers(root: HTMLElement, state: () => { modules: Presen
   new MutationObserver(synchronize).observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
   document.addEventListener("scroll", synchronize, { capture: true, passive: true });
   window.addEventListener("resize", synchronize);
+  return function focusAssessment(heading: HTMLElement) {
+    const top = bounds?.top ?? 0;
+    const bottom = bounds?.bottom ?? innerHeight;
+    if (bottom <= top) return;
+    heading.focus({ preventScroll: true });
+    const rect = heading.getBoundingClientRect();
+    const paragraph = heading.nextElementSibling;
+    let end = rect.bottom;
+    if (paragraph) {
+      const body = paragraph.getBoundingClientRect();
+      const lineHeight = parseFloat(getComputedStyle(paragraph).lineHeight) || rect.height;
+      end = Math.min(body.bottom, body.top + 2 * lineHeight);
+    }
+    if (rect.top < top || end > bottom) {
+      const delta = rect.top < top ? rect.top - top : Math.min(rect.top - top, end - bottom);
+      window.scrollBy({ top: delta, behavior: "instant" });
+    }
+  };
 }

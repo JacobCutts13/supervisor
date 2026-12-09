@@ -14,7 +14,7 @@ test("grouped updates navigate to a reply and restore the written draft in a cli
   const modules = [text, feedback("first"), {id:"practice", type:"freeText", content:{prompt:"Explain"}, attempts:[]}, {...text, id:"spacer", content:{rawText:"More reading. ".repeat(450)}}, feedback("last")].map(m => ({...m,knowledgeSourceRefs:[]}));
   const note = {id:"thread", moduleId:text.id,field:"text", start:0,end:4,quote:"Read",unread:true,messages:[{id:"reply",author:"agent",body:"Reply details. ".repeat(450)}]};
   const calls = [];
-  const frame = await mountActivity(page,await buildWidget(),{}, {content:[],structuredContent:{modules,notes:[note],continuedModuleIds:modules.map(m=>m.id)},_meta:{noteWidgetKey:"synthetic"}}, async request => {
+  const frame = await mountActivity(page,await buildWidget(),{}, {content:[],structuredContent:{modules,notes:[note,{...note,id:"lower",moduleId:"spacer",start:2800,end:2804,quote:"More",messages:[{id:"lower-reply",author:"agent",body:"Another reply"}]}],continuedModuleIds:modules.map(m=>m.id)},_meta:{noteWidgetKey:"synthetic"}}, async request => {
     calls.push(request.arguments);
     return {content:[],structuredContent:{note}};
   });
@@ -24,17 +24,14 @@ test("grouped updates navigate to a reply and restore the written draft in a cli
   await page.evaluate(() => { document.body.style.paddingBottom = "1200px"; window.scrollTo(0, 130); });
   const outerBefore = await page.evaluate(() => scrollY);
   const previous = await draft.evaluate(() => scrollY);
-  const above = frame.getByRole("button",{name:"2 updates above"});
+  const above = frame.getByRole("button",{name:"1 unread reply above"});
   await above.waitFor();
-  await frame.getByRole("button",{name:"1 update below"}).waitFor();
+  await frame.getByRole("button",{name:"1 unread reply below"}).waitFor();
   if (process.env.SUPERVISOR_MARK_EVIDENCE) await page.screenshot({path:process.env.SUPERVISOR_MARK_EVIDENCE+"/both-directions.png"});
+  const topButton = await above.boundingBox();
+  const bottomButton = await frame.getByRole("button",{name:"1 unread reply below"}).boundingBox();
+  assert.ok(topButton.y < bottomButton.y);
   await above.press("Enter");
-  await frame.locator('[data-assessment-id="firstmark"]:focus').waitFor();
-  await frame.getByRole("button",{name:"Return"}).press("Enter");
-  assert.equal(await page.evaluate(() => scrollY), outerBefore);
-  assert.deepEqual(await draft.evaluate(el=>[document.activeElement===el,el.value,el.selectionStart,el.selectionEnd,scrollY]), [true,"An unfinished explanation",3,10,previous]);
-  await above.press("Enter");
-  await frame.getByRole("button",{name:"1 update above"}).press("Enter");
   await frame.locator('[data-message-id="reply"] p:focus').waitFor();
   await page.locator("iframe").evaluate(el=>{el.style.transform="translateY(1200px)";});
   await page.waitForTimeout(1250);
@@ -54,7 +51,8 @@ test("grouped updates navigate to a reply and restore the written draft in a cli
   await page.waitForTimeout(1400);
   assert.equal(calls.filter(a=>a.observedReplyId==="reply").length,1);
   await frame.getByRole("button",{name:"Return"}).press("Enter");
-  assert.equal(await draft.evaluate(el=>el===document.activeElement && el.selectionStart===3),true);
+  assert.equal(await page.evaluate(()=>scrollY),outerBefore);
+  assert.deepEqual(await draft.evaluate(el=>[document.activeElement===el,el.value,el.selectionStart,el.selectionEnd,scrollY]), [true,"An unfinished explanation",3,10,previous]);
 });
 
 test("jumping between threads restores the open draft and selects the exact unread reply", async t => {
@@ -72,9 +70,9 @@ test("jumping between threads restores the open draft and selects the exact unre
   const draft = frame.getByRole("textbox",{name:"Reply to thread"});
   await draft.fill("Reply in progress");
   const y = await draft.evaluate(el=>{el.setSelectionRange(3,7);return scrollY;});
-  await frame.getByRole("button",{name:"2 updates above"}).press("Enter");
+  await frame.getByRole("button",{name:"2 unread replies above"}).press("Enter");
   await frame.locator('[data-note-id=first] [data-message-id=r1] p:focus').waitFor();
-  await frame.getByRole("button",{name:"1 update below"}).press("Enter");
+  await frame.getByRole("button",{name:"1 unread reply below"}).press("Enter");
   await frame.locator('[data-note-id=first] [data-message-id=r2] p:focus').waitFor();
   if (process.env.SUPERVISOR_MARK_EVIDENCE) await page.screenshot({path:process.env.SUPERVISOR_MARK_EVIDENCE+"/exact-reply.png"});
   await frame.getByRole("button",{name:"Return"}).press("Enter");
