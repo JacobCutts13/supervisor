@@ -51,12 +51,13 @@ for (const width of [360,640]) for (const colorScheme of ['light','dark']) test(
  release();if(colorScheme==="light") await frame.getByText(/press Send/).waitFor();await frame.getByText('1 of 1 answered',{exact:true}).waitFor();assert.equal(calls.length,1);const args=calls[0].arguments;
  await input.evaluate(()=>window.disconnect());
  assert.equal(args.answer,raw);assert.equal(messages.length,1);await checkSubmitted();
- const pending = frame.getByRole('status').filter({hasText:'Awaiting feedback'});
+ const pending = frame.getByRole('button',{name:'Awaiting feedback'});
  await pending.waitFor();
- assert.equal(await frame.getByRole('button',{name:'Continue →',exact:true}).isEnabled(),true);
+ assert.equal(await pending.isDisabled(),true);
+ assert.equal(await frame.getByRole('button',{name:/Continue/}).count(),0);
  if(process.env.SUPERVISOR_MARK_EVIDENCE && colorScheme==='light') await page.screenshot({path:process.env.SUPERVISOR_MARK_EVIDENCE+'/pending-'+width+'.png'});
  await page.emulateMedia({reducedMotion:'reduce'});
- assert.equal(await pending.evaluate(el=>getComputedStyle(el,'::before').animationName),'none');assert.equal(await frame.getByRole('textbox').count(),1);
+ assert.equal(await pending.evaluate(el=>getComputedStyle(el,'::after').animationName),'none');assert.equal(await frame.getByRole('textbox').count(),1);
  const attempt={id:args.attemptId,moduleId:'question',answer:args.answer,choiceIndices:[],attemptedAt:'2026-01-01',assessment:{outcome:'partial',feedback:'Consider a rhombus.',explanation:false}};
  await frame.locator('main').evaluate((_,attempt)=>window.deliverAssessment({attempts:[attempt]}),attempt);await frame.getByText('1 of 1 answered',{exact:true}).waitFor();await checkSubmitted();
  assert.equal(await frame.getByRole('region',{name:'Partially correct'}).isVisible(),true);
@@ -107,7 +108,7 @@ test('written save failure is unconfirmed and retry retains the original attempt
  const browser=await chromium.launch();t.after(()=>browser.close());const page=await browser.newPage();
  const module={id:'written',type:'freeText',content:{prompt:'Explain',criteria:'Reason'},knowledgeSourceRefs:[],attempts:[]};const calls=[];
  const frame=await mountActivity(page,await buildWidget(),{}, {content:[],structuredContent:{modules:[module]}},async request=>{calls.push(request);if(calls.length===1)return {isError:true,content:[]};return {content:[],_meta:{attemptEvents:'https://learner.test/events'},structuredContent:{modules:[{...module,attempts:[{id:request.arguments.attemptId,moduleId:module.id,answer:request.arguments.answer,choiceIndices:[]}]}]}};});
- await frame.getByLabel('Your answer').fill('My answer');await frame.getByRole('button',{name:'Submit answer',exact:true}).click();await frame.getByText('0 of 1 answered · 1 not confirmed',{exact:true}).waitFor();await frame.getByRole('button',{name:'Retry saving answer',exact:true}).click();await frame.getByText('1 of 1 answered',{exact:true}).waitFor();assert.equal(calls.length,2);assert.deepEqual(calls[1].arguments,calls[0].arguments);assert.equal(await frame.getByLabel('Your answer').inputValue(),'My answer');await frame.getByText(/Ask your tutor in chat/).waitFor();assert.equal(await frame.locator('[aria-busy=true]').count(),0);
+ await frame.getByLabel('Your answer').fill('My answer');await frame.getByRole('button',{name:'Submit answer',exact:true}).click();await frame.getByText('0 of 1 answered · 1 not confirmed',{exact:true}).waitFor();await frame.getByRole('button',{name:'Retry saving answer',exact:true}).click();await frame.getByText('1 of 1 answered',{exact:true}).waitFor();assert.equal(calls.length,2);assert.deepEqual(calls[1].arguments,calls[0].arguments);assert.equal(await frame.getByLabel('Your answer').inputValue(),'My answer');await frame.getByText(/Ask your tutor in chat/).waitFor();assert.equal(await frame.getByRole('button',{name:'Awaiting feedback'}).getAttribute('aria-busy'),'true');
 });
 
 for (const delivered of [false, true]) test(`written marking recovers when the host ${delivered ? 'accepts but never marks' : 'rejects the request'}`, async t => {
@@ -238,7 +239,8 @@ test('a delayed successful save leaves the learner at the module they moved to',
  const question = {id:'written',type:'freeText',content:{prompt:'Explain'},attempts:[],knowledgeSourceRefs:[]};
  const gate = Promise.withResolvers();
  const calls = [];
- const frame = await mountActivity(page,await buildWidget(),{}, {content:[],structuredContent:{modules:[reading,question,{...reading,id:'later'}],continuedModuleIds:['earlier']},_meta:{attemptEvents:'https://learner.test/events'}}, async ({arguments:args}) => {
+ const html=(await buildWidget()).replace('<script>','<script>window.EventSource=class { constructor(){window.mark=data=>this.onmessage({data:JSON.stringify(data)});} close(){} };');
+ const frame = await mountActivity(page,html,{}, {content:[],structuredContent:{modules:[reading,question,{...reading,id:'later'}],continuedModuleIds:['earlier']},_meta:{attemptEvents:'https://learner.test/events'}}, async ({arguments:args}) => {
    calls.push(args); await gate.promise;
    return {content:[],structuredContent:{modules:[{...question,attempts:[{id:args.attemptId,moduleId:'written',answer:args.answer,choiceIndices:[]}]}]}};
  });
@@ -250,12 +252,14 @@ test('a delayed successful save leaves the learner at the module they moved to',
  await earlier.evaluate(el=>{el.focus();el.scrollIntoView();});
  const previous=await earlier.evaluate(()=>scrollY);
  gate.resolve();
+ await frame.getByRole('button',{name:'Awaiting feedback'}).waitFor();
+ await input.evaluate((_,id)=>window.mark({attempts:[{moduleId:'written',id,answer:'Original answer',assessment:{outcome:'correct',feedback:'Yes'}}]}),calls[0].attemptId);
  await frame.locator('[data-module-id=later]').waitFor({state:'attached'});
  assert.deepEqual(await earlier.evaluate(el=>[scrollY,el===document.activeElement]),[previous,true]);
  assert.equal(calls.length,1);
 });
 
-for (const activation of ['Control+Enter','Meta+Enter','click']) test('confirmed written submission focuses the visible next heading once with '+activation, async t => {
+for (const activation of ['Control+Enter','Meta+Enter','click']) test('marked written submission focuses the visible next heading once with '+activation, async t => {
  const browser = await chromium.launch();
  t.after(() => browser.close());
  const page = await browser.newPage({viewport:{width:360,height:600}});
@@ -266,9 +270,10 @@ for (const activation of ['Control+Enter','Meta+Enter','click']) test('confirmed
    {id:'next',type:'text',content:{rawText:'Next passage. '.repeat(250)}},
  ].map(m=>({...m,knowledgeSourceRefs:[],attempts:[]}));
  const requested = Promise.withResolvers(), saved = Promise.withResolvers();
- let writes = 0;
- const frame = await mountActivity(page,await buildWidget(),{}, {content:[],structuredContent:{modules,continuedModuleIds:['reading']},_meta:{attemptEvents:'https://learner.test/events'}}, async ({arguments:args}) => {
-   writes++;requested.resolve();await saved.promise;
+ let writes = 0, attemptId;
+ const html=(await buildWidget()).replace('<script>','<script>window.EventSource=class { constructor(){window.mark=data=>this.onmessage({data:JSON.stringify(data)});} close(){} };');
+ const frame = await mountActivity(page,html,{}, {content:[],structuredContent:{modules,continuedModuleIds:['reading']},_meta:{attemptEvents:'https://learner.test/events'}}, async ({arguments:args}) => {
+   writes++;attemptId=args.attemptId;requested.resolve();await saved.promise;
    return {content:[],structuredContent:{modules:[{...modules[1],attempts:[{id:args.attemptId,moduleId:'written',answer:args.answer,choiceIndices:[]}]}]}};
  });
  const input=frame.getByRole('textbox',{name:'Your answer'});
@@ -282,6 +287,9 @@ for (const activation of ['Control+Enter','Meta+Enter','click']) test('confirmed
  await requested.promise;
  assert.equal(await frame.locator('[data-module-id=next]').count(),0);
  saved.resolve();
+ await frame.getByRole('button',{name:'Awaiting feedback'}).waitFor();
+ assert.equal(await frame.locator('[data-module-id=next]').count(),0);
+ await input.evaluate((_,id)=>window.mark({attempts:[{moduleId:'written',id,answer:'One answer',assessment:{outcome:'correct',feedback:'Yes'}}]}),attemptId);
  const heading=frame.locator('article:has([data-module-id=next]) h2:focus');
  await heading.waitFor();
  const rect=await heading.boundingBox();

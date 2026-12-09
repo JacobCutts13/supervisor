@@ -55,13 +55,11 @@ export function freeTextWidget(app: App, write: (request: Parameters<App["callSe
     const status = document.createElement("p"); status.setAttribute("role", "status");
     const retryButton = actionButton("Retry saving answer", "↻"); retryButton.hidden = true;
     toolbar.append(submit);
-    const pending = document.createElement("p"); pending.className = "written-pending";
+    let awaitingMark = false;
     const announcement = document.createElement("span");
     announcement.className = "written-announcement";
     announcement.setAttribute("role", "status");
-    pending.hidden = true;
-    pending.setAttribute("role", "status");
-    element.append(history, toolbar, pending, status, retryButton, announcement);
+    element.append(history, toolbar, status, retryButton, announcement);
     const messaging = moduleMessaging(app);
     async function ask(attempt: Attempt) {
       if (sessionActive()) return;
@@ -131,15 +129,14 @@ export function freeTextWidget(app: App, write: (request: Parameters<App["callSe
       const busy = inFlight;
       const awaiting = Boolean(latest && !latest.assessment && !busy && !failed);
       retryButton.hidden = !failed || editable?.input.value !== previousSubmission?.answer;
-      if (!pending.hidden && latest?.assessment) {
+      if (awaitingMark && latest?.assessment) {
         announcement.textContent = "Feedback received. " + latest.assessment.feedback;
       }
-      pending.hidden = !awaiting;
-      const pendingText = awaiting ? "Awaiting feedback" : "";
-      if (pending.textContent !== pendingText) pending.textContent = pendingText;
-      toolbar.hidden = !editable && !busy;
-      setButtonLoading(submit, busy);
-      submit.disabled = busy || !editable?.input.value.trim();
+      awaitingMark = awaiting;
+      submit.setAttribute("aria-label", awaiting ? "Awaiting feedback" : "Submit answer");
+      toolbar.hidden = !editable && !busy && !awaiting;
+      setButtonLoading(submit, busy || awaiting);
+      submit.disabled = busy || awaiting || !editable?.input.value.trim();
       if (awaiting && !sessionActive() && !status.textContent)
         status.textContent = "Ask your tutor in chat to mark this saved answer.";
     }
