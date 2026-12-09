@@ -34,6 +34,7 @@ export type Passage = z.infer<typeof passage>;
 export type NoteMessage = {
   id: string;
   author: "user" | "agent";
+  seen?: boolean;
   body: string;
 };
 export type Note = Passage & {
@@ -91,8 +92,8 @@ async function selectNotes(userId: string, moduleIds: string[], noteId?: string)
   const sql = database();
   return sql<Note[]>`
     select n.id, n.module_id as "moduleId", field, start_offset as start, end_offset as "end", quote,
-      coalesce(bool_or(m.author = 'agent' and m.position > n.read_through), false) as unread,
-      coalesce(json_agg(json_build_object('id', m.id, 'author', m.author, 'body', m.body)
+      coalesce(bool_or(m.author = 'agent' and m.position > n.read_through and not m.seen), false) as unread,
+      coalesce(json_agg(jsonb_build_object('id', m.id, 'author', m.author, 'body', m.body) || case when m.author='agent' then jsonb_build_object('seen', m.seen or m.position <= n.read_through) else '{}'::jsonb end
         order by m.position) filter (where m.id is not null), '[]') as messages
     from notes n left join note_messages m on n.user_id = m.user_id and n.id = m.note_id
     where n.user_id = ${userId} and ${noteId ? sql`n.id = ${noteId}` : sql`n.module_id in ${sql(moduleIds)}`}
@@ -170,7 +171,7 @@ export async function writeNote(
         await tx`select position from note_messages where user_id=${userId} and note_id=${noteId}
         and id=${observedReplyId} and author='agent'`;
       if (!reply) throw Error("Reply unavailable.");
-      await tx`update notes set read_through=greatest(read_through,${reply.position}) where user_id=${userId} and id=${noteId}`;
+      await tx`update note_messages set seen=true where user_id=${userId} and note_id=${noteId} and id=${observedReplyId}`;
     }
     return String(note.module_id);
   });

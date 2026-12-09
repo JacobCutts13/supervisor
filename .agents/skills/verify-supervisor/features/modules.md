@@ -2,7 +2,7 @@
 
 ## How to get to it (user POV)
 
-Ask for study modules. A new batch reveals its first module only. Choose **Continue** after a text module. Checking a question saves and shows its grade, then advances automatically after a brief reading pause. Already-loaded cards reveal locally while ordered writes save progress in the background. Failed saves retain visible cards and expose an explicit retry. Earlier cards retain their feedback, sources and notes. Reopen study in a fresh chat to restore the reveal position and saved feedback.
+Ask for study modules. A new batch reveals its first module only. Choose **Continue** after a text module. Choice questions show their explanation immediately. Continue reveals the next module. Submitting a written answer reveals the next available module once its save is confirmed. Already-loaded cards reveal locally while ordered writes save progress in the background. Failed saves retain visible cards and expose an explicit retry. Earlier cards retain their feedback, sources and notes. Reopen study in a fresh chat to restore the reveal position and saved feedback.
 
 Written answers show “Write your answer…” inside the empty field. Screen readers identify the field as “Your answer” while typing.
 
@@ -10,7 +10,7 @@ For a session card the active tutor can append modules while the learner works. 
 
 ## Driving it with the harness
 
-Run `npm test` with Chromium installed. With disposable PostgreSQL, apply `sql/search-knowledge.sql` and `sql/notes.sql`, then set `SUPERVISOR_SEARCH_TEST_URL` for the full run. Browser tests drive text module → lost Continue response → retry → incorrect answer → lost answer response → same-ID retry → host result delivery → next question → automatic final advance. Assert one reveal, no duplicate attempt, one host message, retained sources and earlier feedback. Server tests force concurrent writes and verify both grades survive, text module and question attempts persist independently.
+Run `npm test` with Chromium installed. With disposable PostgreSQL, apply `sql/search-knowledge.sql` and `sql/notes.sql`, then set `SUPERVISOR_SEARCH_TEST_URL` for the full run. Browser tests drive text module → lost Continue response → retry → incorrect answer → lost answer response → same-ID retry → host result delivery → next question → explicit final Continue. Assert one reveal, no duplicate attempt, one host message, retained sources and earlier feedback. Server tests force concurrent writes and verify both grades survive, text module and question attempts persist independently.
 
 The full-article test opens a saved Unicode Markdown article, selects the second occurrence near the end, clicks Save, and checks the exact raw offsets and note in a fresh MCP session. The PDF test reads six physical pages in order. The response-size test measures twelve inline articles and checks both model-visible response fields. The widget reads the full text from result metadata.
 
@@ -44,9 +44,9 @@ The gate now compares against independently captured `scripts/fixtures/support-c
 
 ## Issue 34 interaction acceptance
 
-Questions save and render their grade, correct answer and rationale before a 150 ms reading pause and durable automatic advance. Reduced motion skips the pause and animation. Summaries retain Continue; questions have no learner Try again or redundant Continue. Failed progress saves expose Retry saving progress without resubmitting the answer. Resume reconciles saved grades without replaying focus, animation or host messaging. Only the Practice header shows answered progress.
+Choices show their grade, correct answer and rationale until the learner selects Continue. Text and visualizer modules also have a right-aligned Continue. Written submissions advance after acknowledgement and show a compact pending status. Failed progress saves expose Retry saving progress without resubmitting the answer. Resume reconciles saved grades without replaying focus, animation or host messaging. Only the Practice header shows answered progress.
 
-`module-interactions.test.mjs` exercises the production bundle through AppBridge at 360/640 in both themes: every note field, raw Markdown anchors with visible quotes, unchanged section geometry, viewport clamping, Undo, overlapping unread acknowledgements, copy and draft protection. It gates delayed answer saves and measures grade-to-advance ordering for correct/incorrect answers and reduced motion. `pilot-local.test.mjs` covers real MCP lost responses, fresh sessions and final host handoff; PostgreSQL runs must have zero skips. Citation excerpts scroll within a bounded explicit-activation popover.
+`module-interactions.test.mjs` exercises the production bundle through AppBridge at 360/640 in both themes: every note field, raw Markdown anchors with visible quotes, unchanged section geometry, viewport clamping, Undo, overlapping unread acknowledgements, copy and draft protection. It exercises delayed saves and keyboard progression. `pilot-local.test.mjs` covers real MCP lost responses, fresh sessions and final host handoff; PostgreSQL runs must have zero skips. Citation excerpts scroll within a bounded explicit-activation popover.
 
 `progression-note-race.test.mjs` checks delayed progress success/failure while editing notes, preserving drafts and Undo, and eventual reveal or retry after closing or saving.
 
@@ -93,3 +93,5 @@ On a host offering fullscreen, reveal two diagrams and use the keyboard to expan
 For anchored note threads, open an existing highlight with Enter. Check the passage quote, distinct You and Agent messages, empty Reply disabled, the learner message edit button, and the compact reply field. Use the lesson scroll regression for delayed replies and edits.
 
 The edit action sits at the right of each learner message. Chromium checks row hover, keyboard focus, touch target size and editing the latest saved body.
+
+The grouped updates test in `scripts/update-pointers.test.mjs` uses a sandboxed cross-origin iframe at 360 px. It jumps to a mark and an exact reply, restores a draft selection and scroll, and moves the iframe outside the host viewport during the read interval. The SDK supplies container dimensions. The widget uses browser intersection observations for ancestor clipping and keeps an update unread when its opening cannot be observed.

@@ -1,3 +1,4 @@
+import { updatePointers } from "./update-pointers";
 import { renderPdf, type PdfBlock } from "./pdf-layout.js";
 import { insertFigures, type PdfFigure } from "./figure-widget.js";
 import { readSavedModule, referenceSavedText } from "./saved-module.js";
@@ -84,7 +85,7 @@ export function mountModules(
   // A failed acknowledgement retains its place; the same-ID retry releases later writes.
   const writeSlots = new Map<string, { ready: Promise<void>; complete: () => void }>();
   async function write(request: Parameters<App["callServerTool"]>[0]) {
-    const key = request.name + ":" + request.arguments?.moduleId;
+    const key = request.name + ":" + request.arguments?.moduleId + (request.arguments?.continue ? ":continue" : "");
     let slot = writeSlots.get(key);
     if (!slot) {
       const ready = writes;
@@ -108,15 +109,22 @@ export function mountModules(
     writeSlots.delete(key);
     return response;
   }
+  const submissions = new Map<string, { navigation: number; scroll: number; next?: string }>();
   const freeText = freeTextWidget(app, write, (moduleId, saving, failed) => {
+    const focusedModule = document.activeElement?.closest<HTMLElement>("[data-module-id]")?.dataset.moduleId;
+    if (saving) submissions.set(moduleId, { navigation, scroll: scrollY, next: modules[modules.findIndex(m => m.id === moduleId) + 1]?.id });
+    if (!saving && !failed) continued.add(moduleId);
     if (saving) pending.add(moduleId); else pending.delete(moduleId);
     if (failed) failures.set(moduleId, "Could not confirm the saved answer."); else failures.delete(moduleId);
     render();
-  }, (element, moduleId, field) => passage(element, moduleId, field), () => JSON.stringify(notes), () => Boolean(sessionId));
-  const savedAnswers = new Set<string>();
+    const submitted = submissions.get(moduleId);
+    if (!saving) submissions.delete(moduleId);
+    if (!saving && !failed && submitted?.next && (!focusedModule || focusedModule === moduleId) && navigation === submitted.navigation && Math.abs(scrollY - submitted.scroll) < 2 && !document.hidden && !passageInteractionActive()) revealModule(submitted.next, true);
+  }, (element, moduleId, field) => passage(element, moduleId, field), () => JSON.stringify(notes), () => Boolean(sessionId), () => widgetKey);
   const optimisticAttempts = new Map<string, string>();
-  const waitingForFeedback = new Set<string>();
   let navigation = 0;
+  window.addEventListener("blur", () => navigation++);
+  root.addEventListener("touchmove", () => navigation++, { passive:true });
   root.addEventListener("pointerdown", () => navigation++);
   root.addEventListener("keydown", () => navigation++);
   root.addEventListener("wheel", () => navigation++, { passive: true });
@@ -462,10 +470,9 @@ export function mountModules(
     ).length;
     let progressText =
       answered + " of " + questions.length + " answered";
-    const awaiting = questions.filter(q => q.type === "freeText" && q.attempts.length && !q.attempts.at(-1)?.assessment && !pending.has(q.id) && !failures.has(q.id)).length;
     const saving = questions.filter(q => pending.has(q.id)).length;
     const failed = questions.filter(q => failures.has(q.id)).length;
-    progressText += [saving && `${saving} saving`, failed && `${failed} not confirmed`, awaiting && `${awaiting} awaiting marking`].filter(Boolean).map(text => " · " + text).join("");
+    progressText += [saving && `${saving} saving`, failed && `${failed} not confirmed`].filter(Boolean).map(text => " · " + text).join("");
     const currentIndex = modules.findIndex((m) => !continued.has(m.id));
     const visible =
       currentIndex < 0 ? modules : modules.slice(0, currentIndex + 1);
@@ -629,58 +636,23 @@ export function mountModules(
 
             status.textContent = "";
             const local = widgetKey ? grading.get(module.id) : undefined;
-            const next = modules[modules.indexOf(module) + 1];
             if (local) {
               optimisticAttempts.set(module.id, attemptId);
               module.attempts.push({ id: attemptId, moduleId: module.id, attemptedAt: new Date().toISOString(), choiceIndices, correctIndices: local.correctIndices, rationale: local.rationale, correct: choiceIndices.length === local.correctIndices.length && choiceIndices.every((index, i) => index === local.correctIndices[i]) });
-              waitingForFeedback.add(module.id);
               render();
-              const revealNavigation = navigation;
-              const reveal = () => {
-                if (!root.isConnected) return;
-                if (passageInteractionActive()) { setTimeout(reveal, 100); return; }
-                if (next) {
-                  continued.add(module.id); waitingForFeedback.delete(module.id); render();
-                  revealModule(next.id, navigation === revealNavigation);
-                }
-              };
-              setTimeout(reveal, matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 150);
             }
             const save = async () => {
               pending.add(module.id); failures.delete(module.id); render();
               try {
               const response = await write({
                 name: "answer_question",
-                arguments: { moduleId: module.id, attemptId, choiceIndices, ...(local && { continue: true, widgetKey }) },
+                arguments: { moduleId: module.id, attemptId, choiceIndices },
               });
               pending.delete(module.id);
-              waitingForFeedback.add(module.id);
               applyAnswer(response, module.id);
               retries.delete(module.id);
-              savedAnswers.add(module.id);
-              if (local && next) return;
-              waitingForFeedback.add(module.id);
-              const feedbackNavigation = navigation;
-              const feedbackFocus = document.activeElement;
-              const advanceAfterFeedback = () => {
-                if (!root.isConnected || continued.has(module.id)) { waitingForFeedback.delete(module.id); return; }
-                if (pending.size || failures.size || root.querySelector(".note-editor:not([hidden])")) {
-                  setTimeout(advanceAfterFeedback, 250);
-                  return;
-                }
-                const advance = root.querySelector<HTMLButtonElement>(
-                  '[data-module-id="' + module.id + '"] [data-auto-advance]',
-                );
-                if (advance) {
-                  waitingForFeedback.delete(module.id);
-                  advance.dataset.moveFocus = String(document.activeElement === feedbackFocus && navigation === feedbackNavigation);
-                  advance.click();
-                }
-              };
-              setTimeout(advanceAfterFeedback, matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 150);
             } catch {
               pending.delete(module.id);
-              waitingForFeedback.delete(module.id);
               failures.set(module.id, "Could not confirm the saved answer.");
               render(local ? undefined : module.id);
             }
@@ -705,13 +677,14 @@ export function mountModules(
       }
       if (
         reading ||
-        (module.attempts.length > 0 &&
-          !pending.has(module.id) &&
+        (module.type === "multipleChoice" && module.attempts.length > 0 &&
+          (!pending.has(module.id) || grading.has(module.id)) &&
           !failures.has(module.id))
       ) {
         const next = modules[modules.indexOf(module) + 1];
         if (!continued.has(module.id)) {
-          const attemptId = completionAttempts.get(module.id) ?? crypto.randomUUID();
+          const graded = module.type === "multipleChoice" ? module.attempts.at(-1) : undefined;
+          const attemptId = graded?.id ?? completionAttempts.get(module.id) ?? crypto.randomUUID();
           const saveProgress = async () => {
             if (continuing.has(module.id)) return;
             completionAttempts.set(module.id, attemptId);
@@ -721,24 +694,21 @@ export function mountModules(
             if (next) continued.add(module.id);
             render();
             if (next && firstReveal) {
-              revealModule(next.id, advance.dataset.moveFocus !== "false" && !passageInteractionActive());
+              revealModule(next.id, !passageInteractionActive());
             }
             try {
-              if (!savedAnswers.has(module.id) || module.type === "freeText") {
-                if (module.type !== "freeText") optimisticAttempts.set(module.id, attemptId);
-                const response = await write({
-                  name: "answer_question",
-                  arguments: { moduleId: module.id, attemptId, continue: true, widgetKey, ...(module.type === "freeText" && { previousAttemptId: module.attempts.at(-1)?.id }) },
-                });
-                const updated = (response.structuredContent?.modules as unknown[]).map(readSavedModule) as PresentedModule[];
-                modules = modules.map(m => m.id === module.id ? { ...m, attempts: updated[0].attempts } as PresentedModule : m);
-                optimisticAttempts.delete(module.id);
-                savedAnswers.add(module.id);
-              }
+              optimisticAttempts.set(module.id, attemptId);
+              const response = await write({
+                name: "answer_question",
+                arguments: { moduleId: module.id, attemptId, continue: true, widgetKey, ...(graded && { choiceIndices: graded.choiceIndices }) },
+              });
+              const updated = (response.structuredContent?.modules as unknown[]).map(readSavedModule) as PresentedModule[];
+              modules = modules.map(m => m.id === module.id ? { ...m, attempts: updated[0].attempts } as PresentedModule : m);
+              optimisticAttempts.delete(module.id);
               continued.add(module.id);
               notices.delete(module.id);
               progressRetries.delete(module.id);
-              if (!next && !sessionId && advance.dataset.resume !== "true") {
+              if (!next && !sessionId) {
                 await writes;
                 if (pending.size || failures.size) throw Error();
                 notices.set(module.id, "Requesting the next modules…");
@@ -774,17 +744,8 @@ export function mountModules(
               } else render();
             }
           };
-          const advance = button(module.type !== "multipleChoice" ? "Continue →" : "Retry saving progress", card, () => { void saveProgress(); });
-          if (module.type === "multipleChoice") {
-            advance.dataset.autoAdvance = "true";
-            advance.hidden = !notices.has(module.id);
-            if (module.id !== focusModuleId && !waitingForFeedback.has(module.id) && !notices.has(module.id)) {
-              advance.dataset.moveFocus = "false";
-              advance.dataset.resume = "true";
-              queueMicrotask(() => { if (advance.isConnected) advance.click(); });
-            }
-          }
-          advance.classList.add("primary");
+          const advance = button("Continue →", card, () => { void saveProgress(); });
+          advance.classList.add("primary", "module-continue");
           setButtonLoading(advance, continuing.has(module.id));
         } else if (!next) {
           const footer = document.createElement("footer");
@@ -864,6 +825,24 @@ export function mountModules(
     } catch { /* Reconnect on the next refresh. */ }
     finally { if (root.isConnected && sessionId) setTimeout(refreshSession, 6000); }
   }
+  updatePointers(root, () => ({ modules, notes }), async destination => {
+    if (!widgetKey) throw Error("Widget unavailable.");
+    if (destination.noteId) {
+      const response = await app.callServerTool({ name: "save_note", arguments: { noteId: destination.noteId, observedReplyId: destination.id, widgetKey } });
+      const note = response.structuredContent?.note as Note | undefined;
+      if (response.isError || !note) throw Error("Reply unavailable.");
+      const current = notes.find(n => n.id === note.id);
+      const message = current?.messages.find(m => m.id === destination.id);
+      if (current && message) {
+        message.seen = true;
+        current.unread = current.messages.some(m => m.author === "agent" && !m.seen);
+        for (const mark of root.querySelectorAll('[data-note-ids~="' + CSS.escape(current.id) + '"]')) mark.closest(".markdown")?.dispatchEvent(new Event("note-seen"));
+      }
+    } else {
+      const response = await app.callServerTool({ name: "answer_question", arguments: { moduleId: destination.moduleId, attemptId: destination.id, observedAssessment: true, widgetKey } });
+      if (response.isError) throw Error("Assessment unavailable.");
+    }
+  });
   app.ontoolresult = (r) => {
     revision++;
     if (r._meta?.polling && typeof r.structuredContent?.sessionId === "string") {

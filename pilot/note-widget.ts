@@ -8,13 +8,24 @@ export type NoteChange = {
   observedReplyId?: string;
 };
 
+const restoreEditors = new WeakMap<HTMLElement, () => void>();
+export function captureNoteEditor(editor: HTMLElement) {
+  return restoreEditors.get(editor);
+}
+function setMessageBody(body: HTMLElement, text: string) {
+  const opening = document.createElement("span");
+  opening.dataset.replyOpening = "";
+  opening.textContent = text.slice(0, 40);
+  body.replaceChildren(opening, text.slice(40));
+}
 function appendMessage(history: HTMLElement, entry: NoteMessage) {
   const line = document.createElement("div");
   line.dataset.messageId = entry.id;
   const author = document.createElement("strong");
   author.textContent = entry.author === "agent" ? "Agent" : "You";
   const body = document.createElement("p");
-  body.textContent = entry.body;
+  setMessageBody(body, entry.body);
+  body.tabIndex = -1;
   line.append(author, body);
   history.append(line);
   return author;
@@ -58,18 +69,25 @@ export function noteWidget(
     source = el.textContent ?? "",
     positions?: WeakMap<Text, number>,
   ) {
+    el.dataset.noteField = field;
+    el.addEventListener("restore-editor", event => {
+      const { anchor, note, edit } = (event as CustomEvent<{anchor:Passage; note?:Note; edit?:NoteMessage}>).detail;
+      open(anchor, note, edit, true);
+    });
     const value = source;
     const records = notes.filter(
       (n) => n.moduleId === moduleId && n.field === field,
     );
     const marks = new Map<HTMLElement, Note[]>();
+    el.addEventListener("note-seen", updateUnread);
     function updateUnread() {
       const seen = new Set<string>();
       for (const [mark, covering] of marks) {
-        const firstUnread = covering.some(n => n.unread && !seen.has(n.id));
+        const unread = covering.filter(n => (savedNote?.(n.id) ?? n).unread);
+        const firstUnread = unread.some(n => !seen.has(n.id));
         covering.forEach(n => seen.add(n.id));
         mark.classList.toggle("unread", firstUnread);
-        mark.setAttribute("aria-label", (covering.some(n => n.unread) ? "Unread reply. " : "") + "Notes on " + mark.textContent);
+        mark.setAttribute("aria-label", (unread.length ? "Unread reply. " : "") + "Notes on " + mark.textContent);
       }
     }
     const editor = document.createElement("aside");
@@ -136,11 +154,11 @@ export function noteWidget(
       return text || anchor.quote;
     }
     let timer: ReturnType<typeof setTimeout>;
-    function open(anchor: Passage, note?: Note, edit?: NoteMessage) {
+    function open(anchor: Passage, note?: Note, edit?: NoteMessage, navigate = false) {
       if (saving) return;
       if (note) note = savedNote?.(note.id) ?? note;
       const activeBox = active?.isConnected ? active.querySelector("textarea") : null;
-      if (activeBox?.value && !active?.hidden && !(edit && active === editor && editor.dataset.mode === "reply")) {
+      if (!navigate && activeBox?.value && !active?.hidden && !(edit && active === editor && editor.dataset.mode === "reply")) {
         activeBox.focus({ preventScroll: true });
         return;
       }
@@ -158,6 +176,10 @@ export function noteWidget(
       ]);
       const id = note?.id ?? ids.get(key) ?? crypto.randomUUID();
       ids.set(key, id);
+      restoreEditors.set(editor, () => {
+        const field = document.querySelector<HTMLElement>('[data-module-id="' + CSS.escape(moduleId) + '"] [data-note-field="' + CSS.escape(anchor.field) + '"]');
+        field?.dispatchEvent(new CustomEvent("restore-editor", { detail: { anchor, note, edit } }));
+      });
       editor.dataset.noteId = id;
       editor.dataset.mode = edit ? "edit" : note ? "reply" : "create";
       const messageId =
@@ -191,13 +213,11 @@ export function noteWidget(
       for (const entry of note?.messages ?? []) addEntry(entry);
       threadUpdates.set(editor, latest => {
         displayedNote = latest;
-        const atEnd = history.scrollHeight - history.scrollTop - history.clientHeight <= 2;
         for (const entry of latest.messages) {
           const body = rows.get(entry.id);
           if (!body) addEntry(entry);
-          else if (body.textContent !== entry.body) body.textContent = entry.body;
+          else if (body.textContent !== entry.body) setMessageBody(body, entry.body);
         }
-        if (atEnd) history.scrollTop = history.scrollHeight;
       });
       const box = document.createElement("textarea");
       box.setAttribute("aria-label", edit ? "Edit your note" : note ? "Reply to thread" : "Add a note");
@@ -334,17 +354,7 @@ export function noteWidget(
       place(editor);
       history.scrollTop = history.scrollHeight;
       box.focus({ preventScroll: true });
-      const observed = note?.messages.findLast((m) => m.author === "agent");
-      if (note?.unread && observed) {
-        void save({ noteId: id, observedReplyId: observed.id })
-          .then((updated) => {
-            Object.assign(note, updated);
-            updateUnread();
-          })
-          .catch(() => {
-            status.textContent = "Could not mark the reply as read.";
-          });
-      }
+
     }
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     const leaves: Text[] = [];
@@ -386,6 +396,14 @@ export function noteWidget(
           "note-highlight" + (covering.some((n) => n.unread) ? " unread" : "");
         mark.dataset.note = covering[0].id;
         marks.set(mark, covering);
+        mark.dataset.noteIds = covering.map(note => note.id).join(" ");
+        mark.addEventListener("open-reply", event => {
+          const note = covering.find(n => n.id === (event as CustomEvent<string>).detail);
+          if (!note) return;
+          overlayRange = document.createRange();
+          overlayRange.selectNodeContents(mark);
+          open(note, note, undefined, true);
+        });
         mark.title = covering
           .map((n) => n.messages.at(-1)?.body ?? n.quote)
           .join("\n");

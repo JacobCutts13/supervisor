@@ -42,6 +42,7 @@ for (const fault of [null, 'failed', 'lost']) test(`summary reveals before ackno
   assert.equal(continued.length,0);
   assert.equal(await frame.locator('[data-module-id=q]').evaluate(el=>el===document.activeElement && getComputedStyle(el).outlineStyle==='none'),true);
   await frame.getByRole('button',{name:'A',exact:true}).click();
+  await frame.getByRole('button',{name:'Continue →'}).click();
   await frame.getByText('Last summary',{exact:true}).waitFor();
   await frame.getByRole('button',{name:'Continue →',exact:true}).click();
   assert.equal(calls.length,1); assert.equal(messages.length,0);
@@ -70,7 +71,7 @@ for (const fault of [null, 'failed', 'lost']) test(`summary reveals before ackno
   assert.equal(await fresh.locator('section').count(),3);
 });
 
-for (const reduced of [false,true]) test(`local grade reveals after ${reduced ? 0 : 150}ms of browser time`, async t => {
+for (const reduced of [false,true]) test(`local grade waits for Continue, reduced motion=${reduced}`, async t => {
   const browser = await chromium.launch(); t.after(()=>browser.close());
   const page = await browser.newPage({reducedMotion:reduced?'reduce':'no-preference'});
   const modules = [{id:'q',type:'multipleChoice',content:{prompt:'Timed question',choices:['A','B']},attempts:[],knowledgeSourceRefs:[]},{id:'next',type:'text',content:{rawText:'Timed next'},attempts:[],knowledgeSourceRefs:[]}];
@@ -85,5 +86,7 @@ for (const reduced of [false,true]) test(`local grade reveals after ${reduced ? 
     assert.equal(await frame.getByText('Timed next',{exact:true}).count(),0);
   }
   await page.clock.runFor(1);
+  assert.equal(await frame.getByText('Timed next',{exact:true}).count(),0);
+  await frame.getByRole('button',{name:'Continue →'}).evaluate(el=>el.click());
   assert.equal(await frame.getByText('Timed next',{exact:true}).count(),1);
 });

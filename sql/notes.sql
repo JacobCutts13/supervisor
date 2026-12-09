@@ -26,6 +26,8 @@ CREATE TABLE IF NOT EXISTS note_messages (
 );
 
 
+ALTER TABLE note_messages ADD COLUMN IF NOT EXISTS seen boolean NOT NULL DEFAULT false;
+
 CREATE TABLE IF NOT EXISTS session_events (
   user_id text NOT NULL,
   session_id uuid NOT NULL,

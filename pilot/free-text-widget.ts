@@ -11,14 +11,15 @@ export function mergeWrittenAttempts(current: Attempt[], saved: Attempt[]) {
     return !attempt.assessment && known?.assessment ? { ...attempt, assessment: known.assessment } : attempt;
   });
 }
-export function freeTextWidget(app: App, write: (request: Parameters<App["callServerTool"]>[0]) => Promise<Awaited<ReturnType<App["callServerTool"]>>>, changed: (moduleId: string, saving: boolean, failed: boolean) => void, annotate: (element: HTMLElement, moduleId: string, field: string) => void, notesSignature: () => string, sessionActive: () => boolean) {
+export function freeTextWidget(app: App, write: (request: Parameters<App["callServerTool"]>[0]) => Promise<Awaited<ReturnType<App["callServerTool"]>>>, changed: (moduleId: string, saving: boolean, failed: boolean) => void, annotate: (element: HTMLElement, moduleId: string, field: string) => void, notesSignature: () => string, sessionActive: () => boolean, widgetKey: () => string | undefined) {
   const views = new Map<string, { element: HTMLElement; update: (module: FreeText) => void }>();
   return (module: FreeText) => {
     const existing = views.get(module.id);
     if (existing) { existing.update(module); return existing.element; }
     let current = module;
     let inFlight = false;
-    let retry: (() => Promise<void>) | undefined;
+    let previousSubmission: Attempt | undefined;
+    let failed = false;
     const element = document.createElement("div");
     const history = document.createElement("div");
     function createField(previousId?: string) {
@@ -100,6 +101,8 @@ export function freeTextWidget(app: App, write: (request: Parameters<App["callSe
           if (attempt.assessment) {
             const assessment = document.createElement("div"); assessment.className = "assessment " + attempt.assessment.outcome;
             const heading = document.createElement("h3");
+            heading.dataset.assessmentId = attempt.id;
+            heading.tabIndex = -1;
             heading.textContent = { correct: "Correct", partial: "Partially correct", incorrect: "Incorrect", unassessable: "Not yet assessable" }[attempt.assessment.outcome];
             assessment.setAttribute("role", "region"); assessment.setAttribute("aria-label", heading.textContent);
             const feedback = document.createElement("p"); feedback.textContent = attempt.assessment.feedback; feedback.setAttribute("aria-label", attempt.assessment.outcome);
@@ -119,13 +122,15 @@ export function freeTextWidget(app: App, write: (request: Parameters<App["callSe
       if (editable) {
         if (editable.composer.parentNode !== element) element.insertBefore(editable.composer, toolbar);
         editable.input.disabled = inFlight;
+        if (!inFlight && editable.composer.childElementCount > 1) editable.composer.replaceChildren(editable.input);
       }
       if (latest?.assessment) {
         clearTimeout(timeout);
         status.textContent = "";
       }
       const busy = inFlight;
-      const awaiting = Boolean(latest && !latest.assessment && !busy && !retry);
+      const awaiting = Boolean(latest && !latest.assessment && !busy && !failed);
+      retryButton.hidden = !failed || editable?.input.value !== previousSubmission?.answer;
       if (!pending.hidden && latest?.assessment) {
         announcement.textContent = "Feedback received. " + latest.assessment.feedback;
       }
@@ -141,31 +146,30 @@ export function freeTextWidget(app: App, write: (request: Parameters<App["callSe
     async function send() {
       if (inFlight || !editable || editable.input.disabled || !editable.input.value.trim()) return;
       const answer = editable.input.value;
-      const attempt: Attempt = { id: crypto.randomUUID(), moduleId: current.id, answer, choiceIndices: [], attemptedAt: new Date().toISOString(), assisted: false };
+      const attempt: Attempt = previousSubmission?.answer === answer ? previousSubmission : { id: crypto.randomUUID(), moduleId: current.id, answer, choiceIndices: [], attemptedAt: new Date().toISOString(), assisted: false };
+      previousSubmission = attempt;
       current.attempts.push(attempt);
-      inFlight = true; status.textContent = ""; update(current);
-      const save = async () => {
-        inFlight = true; status.textContent = ""; retryButton.hidden = true; setButtonLoading(submit, true); changed(current.id, true, false);
-        try {
-          const response = await write({ name: "answer_question", arguments: { moduleId: current.id, attemptId: attempt.id, answer } });
-          const saved = (response.structuredContent?.modules as PresentedModule[] | undefined)?.find(m => m.id === current.id);
-          if (saved?.type !== "freeText" || !saved.attempts.some(a => a.id === attempt.id)) throw Error("Unconfirmed answer");
-          current.attempts = mergeWrittenAttempts(current.attempts, saved.attempts); retry = undefined;
-          inFlight = false;
-          changed(current.id, false, false);
-          void ask(attempt);
-        } catch {
-          inFlight = false;
-          status.textContent = "Could not confirm the saved answer. Retry uses the same attempt.";
-          retry = save; retryButton.hidden = false;
-          changed(current.id, false, true);
-        }
-        update(current);
-      };
-      await save();
+      inFlight = true; failed = false; status.textContent = ""; update(current);
+      changed(current.id, true, false);
+      try {
+        const response = await write({ name: "answer_question", arguments: { moduleId: current.id, attemptId: attempt.id, answer, ...(widgetKey() && { continue: true, widgetKey: widgetKey() }) } });
+        const saved = (response.structuredContent?.modules as PresentedModule[] | undefined)?.find(m => m.id === current.id);
+        if (saved?.type !== "freeText" || !saved.attempts.some(a => a.id === attempt.id)) throw Error("Unconfirmed answer");
+        current.attempts = mergeWrittenAttempts(current.attempts, saved.attempts);
+        inFlight = false;
+        changed(current.id, false, false);
+        void ask(attempt);
+      } catch {
+        inFlight = false;
+        status.textContent = "Could not confirm the saved answer. Retry uses the same attempt.";
+        current.attempts = current.attempts.filter(a => a.id !== attempt.id);
+        failed = true;
+        changed(current.id, false, true);
+      }
+      update(current);
     }
     submit.onclick = () => { void send(); };
-    retryButton.onclick = () => { void retry?.(); };
+    retryButton.onclick = () => { void send(); };
     views.set(module.id, { element, update }); update(module); return element;
   };
 }
