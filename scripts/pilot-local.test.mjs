@@ -414,7 +414,7 @@ test("choice actions wrap and retain the saved grade across host theme changes",
     const frame = await mountActivity(page, (await client.readResource({ uri: "ui://supervisor/modules.html" })).contents[0].text,
       {}, await client.snapshot({}), request => client.callTool(request), undefined, { theme: initialTheme });
     await page.locator("iframe").evaluate((element, width) => element.style.width = width + "px", width);
-    const background = { dark: "rgb(26, 25, 27)", light: "rgb(255, 255, 255)" };
+    const background = { dark: "rgb(25, 35, 51)", light: "rgb(255, 255, 255)" };
     const row = frame.locator("[role=button]").first();
     const checkTheme = async theme => {
       await frame.locator('html[data-theme="' + theme + '"]').waitFor();

@@ -11,7 +11,7 @@ for (const width of [360,640]) for (const theme of ['light','dark']) {
     page.setDefaultTimeout(5000);
     const notes = [], writes = [];
     const modules = [
-      {id:'s',type:'text',content:{rawText:'# Heading\n\nStudy **it**. The [cat](https://example.org "animal")s sleep.\n\n- List item'},knowledgeSourceRefs:[],attempts:[]},
+      {id:'s',type:'text',content:{rawText:'# Opening\n\n# Heading\n\nStudy **it**. The [cat](https://example.org "animal")s sleep.\n\n- List item'},knowledgeSourceRefs:[],attempts:[]},
       {id:'q',type:'multipleChoice',content:{prompt:'Which **answer**?',choices:['First **choice**','Second choice']},knowledgeSourceRefs:[],attempts:[{id:'a',choiceIndices:[0],correctIndices:[0],correct:true,rationale:'Because **evidence**.'}]},
     ];
     const snapshot = () => ({content:[],structuredContent:{modules,notes,continuedModuleIds:['s','q']},_meta:{noteWidgetKey:'a'.repeat(64)}});
