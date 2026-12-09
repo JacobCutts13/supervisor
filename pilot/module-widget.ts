@@ -118,6 +118,7 @@ export function mountModules(
   const bindNote = noteWidget(
     async (change) => {
       if (!widgetKey) throw Error("Notes unavailable.");
+      const beforeSave = notes;
       const response = await app.callServerTool({
         name: "save_note",
         arguments: { ...change, widgetKey },
@@ -126,8 +127,21 @@ export function mountModules(
         throw Error("Could not save. Try again.");
       const updated = response.structuredContent?.note as Note | undefined;
       if (!updated) throw Error("Could not confirm the saved note.");
-      notes = [...notes.filter((n) => n.id !== updated.id), updated];
-      return updated;
+      const current = notes.find(n => n.id === updated.id);
+      const previous = beforeSave.find(n => n.id === updated.id);
+      let saved = updated;
+      if (current && current !== previous) {
+        // A refresh may have received later messages or edits while Save was pending.
+        const messages = new Map(updated.messages.map(message => [message.id, message]));
+        for (const message of current.messages) {
+          const original = previous?.messages.find(m => m.id === message.id);
+          if (original?.body !== message.body || !messages.has(message.id))
+            messages.set(message.id, message);
+        }
+        saved = { ...updated, unread: current.unread, messages: [...messages.values()] };
+      }
+      notes = [...notes.filter(n => n.id !== saved.id), saved];
+      return saved;
     },
     () => render(),
     id => notes.find(note => note.id === id),

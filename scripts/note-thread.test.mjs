@@ -17,10 +17,15 @@ for (const [width, theme] of [[240, 'dark'], [640, 'light']]) {
     ]};
     const snapshot = {content:[], structuredContent:{modules:[module], notes:[note]}, _meta:{noteWidgetKey:'synthetic'}};
     const writes = [];
+    const pendingSave = Promise.withResolvers();
+    const releaseSave = Promise.withResolvers();
     const frame = await mountActivity(page, await buildWidget(), {}, snapshot, async ({arguments:args}) => {
       writes.push(args);
       if (writes.length === 1) return {content:[], isError:true};
-      return {content:[], structuredContent:{note:{...note,messages:[...note.messages,{...args.message,author:'user'}]}}};
+      const saved = {...note,messages:[...note.messages,{...args.message,author:'user'}]};
+      pendingSave.resolve(saved);
+      await releaseSave.promise;
+      return {content:[], structuredContent:{note:saved}};
     }, undefined, {theme});
     const mark = frame.locator('mark');
     await mark.press('Enter');
@@ -54,11 +59,17 @@ for (const [width, theme] of [[240, 'dark'], [640, 'light']]) {
     await frame.getByText('Could not save. Try again.').waitFor();
     assert.equal(await box.inputValue(), 'wind'.repeat(75));
     await reply.click();
+    const saved = await pendingSave.promise;
+    note.messages = [...saved.messages, {id:'after-save', author:'agent', body:'A later tutor reply'}];
+    await publish();
+    await history.getByText('A later tutor reply').waitFor({state:'attached'});
+    releaseSave.resolve();
     await box.waitFor({state:'hidden'});
     assert.equal(writes.length,2);
     assert.deepEqual(writes[0],writes[1]);
     await mark.press('Enter');
     assert.equal(await history.getByText('wind'.repeat(75),{exact:true}).count(),1);
+    assert.equal(await history.getByText('A later tutor reply',{exact:true}).count(),1);
     assert.ok(await history.evaluate(el => el.scrollWidth <= el.clientWidth));
   });
 }
