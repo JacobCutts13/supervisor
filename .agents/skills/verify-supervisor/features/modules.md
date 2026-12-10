@@ -20,7 +20,9 @@ Markdown supports headings, paragraphs, emphasis, strong text, lists, blockquote
 
 ## Host and integration acceptance
 
-For the tutoring skill, run `node --test scripts/native-upload.test.mjs scripts/tutoring.test.mjs`. The local HTTP test checks discovery, the manifest against the served UTF-8 bytes, invalid requests, and widget reads on both protocol paths. In an eligible interactive host, invoke the connector's `tutoring` skill on a synthetic topic or selected source. Record native discovery and loading separately from the HTTP result.
+In an ongoing study lesson, verify that the current reading or diagram comes before its queued checks. Continue shows the first check. On the original card, a written submission gets feedback before the widget reveals the next activity. At the end of a section, verify that a completed tail cannot append a group past an unfinished predecessor. Replay leaves saved order intact. Verify that partial reasoning gets one targeted probe and that the preceding feedback leaves its answer open. After a worked example, the transfer prompt must leave a new inference for the learner. An optional recognition check reveals its own answer on submission.
+
+For the study skill, run `node --test scripts/native-upload.test.mjs scripts/tutoring.test.mjs`. The local HTTP test checks discovery, the manifest against the served UTF-8 bytes, invalid requests, and widget reads on both protocol paths. In an eligible interactive host, invoke the connector's `study` skill on a synthetic topic or selected source. Record native discovery and loading separately from the HTTP result.
 
 Run `npm run test:mvp` and `npm run test:pilot` only with the matching ignored `.invite-signing-key`; the deployed revision must match before calling their results evidence for a branch. Native Claude acceptance must separately verify host scrolling/resizing and upload-to-first-module. Never seed a personal learner account for verification.
 
