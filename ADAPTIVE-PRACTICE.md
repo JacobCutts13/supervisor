@@ -1,6 +1,6 @@
 # Adaptive practice
 
-Baseline: main ad537c1. Policy source: Jacob's entire socratic-tutor SKILL.md, read 2026-12-03. This document supersedes reading-first MVP teaching guidance for ongoing tutoring; the current Continue interaction remains.
+Baseline: main ad537c1. Policy source: Jacob's entire socratic-tutor SKILL.md, read 2026-12-03. This document records the original diagnostic-first pilot plan. The [study skill](skills/study/SKILL.md) defines the current section loop and uses the existing Continue interaction.
 
 ## Delivery phases
 

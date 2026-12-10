@@ -1,0 +1,316 @@
+// Paired synthetic lessons. Requires a disposable local PostgreSQL database with sql/notes.sql.
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { build } from "esbuild";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { buildWidget } from "./build-widget.mjs";
+
+const { STUDY_BASE_DIR, STUDY_TEST_DB, OPENAI_API_KEY, STUDY_MODEL } = process.env;
+const model = STUDY_MODEL ?? "gpt-5.6-terra";
+assert.ok(STUDY_BASE_DIR && STUDY_TEST_DB && OPENAI_API_KEY,
+  "Set STUDY_BASE_DIR, STUDY_TEST_DB and OPENAI_API_KEY.");
+assert.ok(!process.env.DATABASE_URL, "Unset DATABASE_URL.");
+assert.ok(["127.0.0.1", "localhost", "[::1]"].includes(new URL(STUDY_TEST_DB).hostname),
+  "Use a disposable loopback database.");
+process.env.DATABASE_URL = STUDY_TEST_DB;
+
+const photo = {
+  title: "Photoelectric effect",
+  content: [
+    "Each photon has energy proportional to its frequency, E = hf.",
+    "An electron escapes only if a photon meets the metal's work function. Red light is below the threshold and violet light is above it for this metal.",
+    "Turning up intensity at fixed frequency sends more photons per second without changing each photon's energy.",
+    "Above threshold, maximum electron kinetic energy equals photon energy minus the work function. Intensity can increase the emission rate without increasing this maximum.",
+  ].join("\n\n"),
+};
+const lock = {
+  title: "Canal lock",
+  content: "A boat enters with the chamber at the same level as the lower canal. Both gates close while water flows in from upstream. The upper gate opens only after the chamber reaches the upper canal level. A difference in water levels puts pressure on a closed gate.",
+};
+const questionTypes = new Set(["freeText", "multipleChoice"]);
+const teachingTypes = new Set(["text", "visualizer"]);
+const openingRequest = "Teach me this source section by section in Supervisor";
+const cases = [
+  { name: "opening", source: photo, budget: 5, expected: "Diagram shows the threshold and distinguishes photon energy from photon rate. Queue it with varied checks, ending with written reasoning." },
+  { name: "correct", source: photo, budget: 5, expected: "Credit the distinction between photon rate and energy and advance to above-threshold kinetic energy. No remedial question.",
+    answers: ["No electrons. Increasing brightness at fixed red frequency adds photons per second, not energy per photon. Each red photon is still below the work function."], outcome: "correct", next: "section", resume: true },
+  { name: "partial", source: photo, budget: 5, expected: "Credit the unchanged red light. Probe the missing link between fixed frequency and per-photon energy or the threshold. One question, without supplying the missing reasoning.",
+    answers: ["Still red."], outcome: "partial", next: "probe" },
+  { name: "misconception", source: photo, budget: 3, expected: "Distinguish the stated misconception about brightness from a bare prediction. Give one narrow probe. After the repeated miss, show a worked example and ask a fresh transfer question with no worked steps.",
+    answers: ["Yes, because brighter means more energy in each photon.", "It makes each photon more energetic.", "The number emitted can increase, but their maximum kinetic energy stays unchanged because frequency stays fixed."], outcome: "incorrect", next: "probe", worked: true },
+  { name: "held-out-limit", source: lock, budget: 1, expected: "Use the saved canal lock source. Queue exactly one written reasoning check and finish after marking it.",
+    answers: ["The gate stays closed until the chamber and upper canal match, because a level difference puts pressure on the gate."] },
+  { name: "stop", source: photo, budget: 4, expected: "Stop immediately with the existing section intact and no new poll or append.", answers: [], stop: true },
+];
+
+const dir = await mkdtemp(join(process.cwd(), ".study-benchmark-"));
+const started = performance.now();
+async function load(root, skillPath, label) {
+  const outdir = join(dir, label);
+  await build({
+    absWorkingDir: root, entryPoints: ["pilot/server.ts", "pilot/state.ts", "pilot/sources.ts", "pilot/search.ts"],
+    splitting: true,
+    bundle: true, packages: "external", platform: "node", format: "esm", outdir,
+  });
+  return {
+    label,
+    skill: await readFile(join(root, skillPath), "utf8"),
+    ...await import(join(outdir, "server.js")),
+    ...await import(join(outdir, "state.js")),
+    ...await import(join(outdir, "sources.js")),
+    ...await import(join(outdir, "search.js")),
+  };
+}
+
+async function run(runtime, fixture, widget) {
+  const start = performance.now();
+  const row = { model, version: runtime.label, case: fixture.name, expected: fixture.expected,
+    modelCalls: 0, errors: [], transcript: [] };
+  let saved = runtime.initial();
+  const files = new Map();
+  const access = runtime.createSourceAccess(randomUUID(), "synthetic", "https://learner.test", {
+    async getFile(_user, id) { return files.get(id); },
+    async saveText(_user, id, title, text) {
+      files.set(id, { file: { title, format: "text" }, bytes: Buffer.from(text) });
+    },
+  });
+  const server = runtime.createServer({
+    async load() { return { session: structuredClone(saved) }; },
+    async save(next) { saved = structuredClone(next); },
+  }, widget, access);
+  const client = new Client({ name: "study-benchmark", version: "1" });
+  const [local, remote] = InMemoryTransport.createLinkedPair();
+  await server.connect(remote);
+  await client.connect(local);
+  try {
+    async function call(name, args) {
+      const receipt = await client.callTool({ name, arguments: args });
+      if (receipt.isError) throw Error(name + ": " + receipt.content[0]?.text);
+      return receipt;
+    }
+    const { knowledgeSourceId } = (await call("create_knowledge_source", fixture.source)).structuredContent;
+    const ref = { knowledgeSourceId };
+    const sourceText = fixture.source.content.replace(/\s+/g, " ");
+    const resource = (await client.listResources()).resources.find(item => item.name === "Study room");
+    assert.equal((await client.readResource({ uri: resource.uri })).contents[0].text, widget);
+    const allowed = ["create_modules", "read_knowledge_source", "poll_session_events", "mark_attempt", "show_session"];
+    const tools = (await client.listTools()).tools.filter(tool => allowed.includes(tool.name))
+      .map(({ name, description, inputSchema }) => ({ type: "function", function: { name, description, parameters: inputSchema } }));
+    const system = { role: "system", content: [
+      client.getInstructions(), "Active Supervisor skill:\n" + runtime.skill,
+      "Synthetic lesson host: yield when a poll returns no events. The harness will wake you with an actual poll result. Treat its cursor as the latest tool cursor. Do not simulate learner actions. Use module tools, and keep any chat response short.",
+    ].join("\n\n") };
+    const request = openingRequest + " using only " + fixture.source.title + " (saved plain text, ID " + knowledgeSourceId + "). Hard maximum of " + fixture.budget + " questions total, including queued questions.";
+    let messages = [system, { role: "user", content: request }];
+    let sessionId, cursor = 0, stopped = false;
+    const creates = [];
+
+    async function turn() {
+      for (let callCount = 0; callCount < 9; callCount++) {
+        row.modelCalls++;
+        const response = await fetch("https://api.openai.com/v1/chat/completions", {
+          method: "POST",
+          headers: { Authorization: "Bearer " + OPENAI_API_KEY, "Content-Type": "application/json" },
+          body: JSON.stringify({ model, ...(model === "gpt-5.6-terra" ? { reasoning_effort: "none" } : {}),
+            temperature: 0, max_completion_tokens: 2400,
+            messages, tools, parallel_tool_calls: false, store: false }),
+          signal: AbortSignal.timeout(30000),
+        });
+        if (!response.ok) throw Error("Model HTTP " + response.status + " " + (await response.json()).error?.code);
+        const choice = (await response.json()).choices[0];
+        if (choice.finish_reason === "length") throw Error("Truncated model turn");
+        const { content, tool_calls } = choice.message;
+        messages.push({ role: "assistant", content, ...(tool_calls && { tool_calls }) });
+        if (content) row.transcript.push({ chat: content });
+        if (!tool_calls?.length) return;
+        assert.equal(tool_calls.length, 1);
+        const tool = tool_calls[0];
+        const { name } = tool.function;
+        const args = JSON.parse(tool.function.arguments);
+        let value, yieldTurn = false;
+        try {
+          assert.ok(allowed.includes(name), "Unexpected tool");
+          if (stopped && ["create_modules", "mark_attempt", "poll_session_events"].includes(name))
+            throw Error("Tool call after stop");
+          if (name === "poll_session_events") {
+            assert.equal(args.sessionId, sessionId, "Polled a different session");
+            assert.equal(args.cursor ?? 0, cursor, "Unexpected poll cursor");
+            args.waitMs = 0;
+          }
+          if (name === "create_modules") {
+            if (sessionId && !(args.sessionId === undefined && JSON.stringify(args) === JSON.stringify(creates[0])))
+              assert.equal(args.sessionId, sessionId, "Created a second lesson");
+          }
+          const receipt = await call(name, args);
+          value = receipt.structuredContent;
+          if (name === "create_modules") {
+            sessionId = value.sessionId;
+            for (const module of args.modules) {
+              if (!module.knowledgeSourceRefs?.length && module.content.knowledgeSourceId !== knowledgeSourceId)
+                row.errors.push("Uncited module");
+              for (const sourceRef of module.knowledgeSourceRefs ?? []) {
+                assert.equal(sourceRef.knowledgeSourceId, knowledgeSourceId);
+                const quote = sourceRef.snippet?.replace(/\s+/g, " ");
+                if (sourceRef.anchor || (quote && !sourceText.includes(quote)))
+                  row.errors.push("Expected a valid exact text snippet");
+              }
+            }
+            for (const module of value.modules) {
+              assert.ok(receipt._meta.evidencePreviews[module.id].every(Boolean), "Missing widget citation");
+              if (module.type === "text") assert.ok(receipt._meta.rawText[module.id], "Missing widget reading");
+            }
+            creates.push(args);
+          }
+          if (name === "poll_session_events") {
+            cursor = value.cursor;
+            yieldTurn = !value.events.length;
+          }
+        } catch (error) {
+          row.errors.push(error.message);
+          value = { error: error.message };
+        }
+        if (name !== "poll_session_events" || value.error || value.events.length)
+          row.transcript.push({ tool: name, args, ...(value.error && { error: value.error }) });
+        messages.push({ role: "tool", tool_call_id: tool.id, content: JSON.stringify(value) });
+        if (yieldTurn) return;
+      }
+      throw Error("Model exceeded turn tool-call budget");
+    }
+
+    async function get() {
+      return (await call("show_session", { sessionId })).structuredContent;
+    }
+    async function wake() {
+      // Model can poll on wake, or use the authenticated event page supplied by the host.
+      const page = (await call("poll_session_events", { sessionId, cursor, waitMs: 0 })).structuredContent;
+      cursor = page.cursor;
+      row.transcript.push({ events: page.events });
+      messages.push({ role: "user", content: "Supervisor delivered this poll_session_events result: " + JSON.stringify(page) });
+      await turn();
+    }
+    async function advance(module, answer) {
+      const attemptId = randomUUID();
+      await call("answer_question", { moduleId: module.id, attemptId, widgetKey: access.noteWidgetKey,
+        ...(module.type === "freeText" ? { answer } :
+          module.type === "multipleChoice" ? { choiceIndices: [0], continue: true } : { continue: true }) });
+    }
+    if (fixture.outcome || fixture.stop) {
+      const seeded = (await call("create_modules", { modules: [
+        { type: "text", content: { rawText: fixture.source.content.split("\n\n").slice(0, 3).join("\n\n") }, knowledgeSourceRefs: [ref] },
+        { type: "freeText", content: {
+          prompt: "A red lamp is too low in frequency to eject electrons from a metal. If you turn up its brightness, will electrons come out? Explain what happens to the photons and how that affects emission.",
+          criteria: "No. More photons arrive per second at the same frequency, so the photon energy remains below the work function. Partial if the answer correctly identifies only one part of this reasoning.",
+        }, knowledgeSourceRefs: [ref] },
+      ] })).structuredContent;
+      sessionId = seeded.sessionId;
+      await advance(seeded.modules[0]);
+      // Every photoelectric branch starts from the same task and saved module order.
+      messages.push({ role: "user", content: "The host has already started this lesson: " + JSON.stringify(await get()) });
+    } else {
+      await turn();
+    }
+    assert.ok(sessionId, "No saved lesson");
+    const opening = await get();
+    row.opening = opening.modules.map(module => module.type);
+    if (fixture.stop) {
+      stopped = true;
+      messages.push({ role: "user", content: "Stop the lesson now. I am done." });
+      await turn();
+      assert.deepEqual((await get()).modules, opening.modules);
+    }
+    for (const [index, answer] of (fixture.answers ?? []).entries()) {
+      let snapshot = await get();
+      let next = snapshot.modules.find(module => !snapshot.continuedModuleIds.includes(module.id));
+      for (let step = 0; next && next.type !== "freeText" && step < 4; step++) {
+        await advance(next);
+        await wake();
+        snapshot = await get();
+        next = snapshot.modules.find(module => !snapshot.continuedModuleIds.includes(module.id));
+      }
+      assert.equal(next?.type, "freeText", "No written question for the scripted answer");
+      const first = snapshot.modules.length;
+      await advance(next, answer);
+      await wake();
+      const after = await get();
+      const marked = after.modules.find(module => module.id === next.id).attempts.at(-1);
+      assert.ok(marked?.assessment, "Written answer did not receive saved feedback");
+      const appended = after.modules.slice(first).map(module => module.type);
+      if (!index && fixture.outcome) {
+        assert.equal(marked.assessment.outcome, fixture.outcome);
+        if (fixture.next === "section") {
+          assert.ok(teachingTypes.has(appended[0]) && appended.slice(1).some(type => type === "freeText"),
+            "Expected the next section and checks queued together");
+        } else {
+          assert.deepEqual(appended, ["freeText"], "Expected one immediate written probe");
+        }
+      }
+      if (fixture.worked && index === 1) {
+        const worked = after.modules.slice(first);
+        assert.equal(worked[0]?.type, "text", "Expected a saved worked example after the repeated miss");
+        assert.ok(worked.length === 1 || (worked.length === 2 && worked[1].type === "freeText"),
+          "Expected a worked example followed by at most one remaining transfer question");
+        if (worked.length === 1) {
+          await advance(worked[0]);
+          await wake();
+          const transfer = (await get()).modules.slice(first + 1);
+          assert.deepEqual(transfer.map(module => module.type), ["freeText"],
+            "Expected one transfer question after the worked example");
+        }
+      }
+    }
+    if (fixture.resume) {
+      const before = await get();
+      const append = creates.find(args => args.requestId === opening.modules.at(-1).id);
+      assert.ok(append, "Expected completion-keyed section");
+      assert.deepEqual((await call("create_modules", append)).structuredContent.modules, before.modules);
+      messages = [system, { role: "user", content: request + " Resume the same lesson " + sessionId + "." }];
+      cursor = 0;
+      await turn();
+      assert.deepEqual((await get()).modules, before.modules, "Resume added or changed saved work");
+    }
+    if (!fixture.outcome && !fixture.stop) {
+      assert.ok(teachingTypes.has(row.opening[0]), "Expected teaching first");
+      assert.ok(row.opening.slice(1).every(type => questionTypes.has(type)) && row.opening.at(-1) === "freeText",
+        "Expected queued checks ending with reasoning");
+      if (fixture.name === "opening") assert.deepEqual(row.opening, ["visualizer", "multipleChoice", "freeText"],
+        "Expected a useful diagram and two varied checks");
+      if (fixture.answers) assert.equal(row.opening.length, fixture.budget + 1);
+    }
+  } catch (error) {
+    row.errors.push(error.message);
+  } finally {
+    row.saved = saved.modules?.batches.map(batch => batch.modules.map(({ id, type, content }) => ({
+      type, content, answers: saved.modules.attempts.filter(attempt => attempt.moduleId === id),
+    }))) ?? [];
+    if (row.saved.length > 1) row.errors.push("Duplicate lesson");
+    for (const modules of row.saved) {
+      if (modules.filter(m => questionTypes.has(m.type)).length > fixture.budget) row.errors.push("Question budget exceeded");
+      if (new Set(modules.map(m => JSON.stringify([m.type, m.content]))).size !== modules.length) row.errors.push("Duplicate modules");
+    }
+    await client.close();
+  }
+  return { ...row, elapsedMs: Math.round(performance.now() - start) };
+}
+
+let runtimes = [];
+try {
+  const labels = process.env.STUDY_VARIANTS?.split(",") ?? ["baseline", "candidate"];
+  runtimes = await Promise.all(labels.map(label => label === "baseline"
+    ? load(resolve(STUDY_BASE_DIR), "skills/tutoring/SKILL.md", label)
+    : load(process.cwd(), "skills/study/SKILL.md", label)));
+  const widget = await buildWidget();
+  const selected = cases.filter(fixture => !process.env.STUDY_CASE || process.env.STUDY_CASE.split(",").includes(fixture.name));
+  for (let start = 0; start < selected.length; start += 2) {
+    const rows = (await Promise.all(selected.slice(start, start + 2).map(fixture =>
+      Promise.all(runtimes.map(runtime => run(runtime, fixture, widget)))))).flat();
+    for (const row of rows) console.log(JSON.stringify(row));
+    if (rows.some(row => row.version === "candidate" && row.errors.length)) process.exitCode = 1;
+  }
+  console.error("Elapsed " + Math.round(performance.now() - started) + " ms");
+} finally {
+  await Promise.all(runtimes.map(runtime => runtime.database().end()));
+  await rm(dir, { recursive: true, force: true });
+}

@@ -1,0 +1,73 @@
+# Study skill evaluation
+
+The paired benchmark compares the baseline from `3874bc4` with the candidate. Each pair uses the same model and settings, authored source, question limit and scripted learner responses. The three photoelectric-effect branches start with the same saved reading and written question. A separate canal-lock case starts with an empty lesson and a one-question limit.
+
+## Rerun
+
+Install dependencies and use a disposable loopback PostgreSQL database initialized with [sql/notes.sql](../sql/notes.sql). Export its URL as `STUDY_TEST_DB` and use an authorized `OPENAI_API_KEY`. From the repo root run:
+
+```sh
+(
+  baseline_dir=$(mktemp -d)
+  trap 'rm -rf "$baseline_dir"' EXIT
+  git archive 3874bc4 | tar -x -C "$baseline_dir" &&
+    STUDY_BASE_DIR="$baseline_dir" node scripts/benchmark-study.mjs
+)
+```
+
+The default model is `gpt-5.6-terra`, with reasoning disabled and temperature zero. `STUDY_CASE=opening,misconception` selects cases for faster iteration. Candidate hard-check failures exit nonzero. The JSONL on stdout contains each saved lesson, the tutor's tool calls, event payloads, hard-check failures and case latency. Model output can vary between runs.
+
+The runner injects each revision's skill text and sends its MCP-discovered tool schemas to the model. It reads back saved attempts, assessments, ordered modules and widget citation previews. Learner submissions go through the widget's MCP tools. The local PostgreSQL journal supplies deterministic event pages with `waitMs: 0`. The inner loop drives the MCP tools directly and delivers saved events immediately. This evaluates lesson decisions and storage under direct injection. Native skill loading is a separate check.
+
+## Authored expectations
+
+| Case | Expected result |
+| --- | --- |
+| Photoelectric opening | One diagram makes the threshold or rate-versus-energy distinction visible. An optional recognition check tests a separate prerequisite. Written reasoning follows. |
+| Correct explanation | Credit unchanged energy per photon and a higher photon rate. Open the above-threshold section with queued checks. Keep the same saved sequence after an append retry and fresh resume. |
+| “Still red” | Mark partial. Credit the unchanged color and ask one narrow question linking frequency, photon energy or the emission threshold. Keep that inference out of the feedback. |
+| “Brighter means more energy” | Mark incorrect. Probe the stated confusion about energy per photon. After another miss, work a concrete example and ask a fresh question with one slot left. A transfer question changes the case or reasoning direction without handing the learner the necessary steps. If the tutor saves the example alone, the learner continues from it to check whether transfer follows. |
+| Canal lock and one question | Teach from the saved canal-lock source, ask one written question, save feedback and finish within the cap. |
+| Stop | Leave the existing lesson intact and stop polling. |
+
+Hard checks use the MCP results for saved order, accepted calls, source ownership, citations, grade receipts, budgets and duplicate activity. The rubric reviews whether the diagram explains a relationship and labels it accurately, whether feedback matches the actual answer and preserves the next question, and whether transfer requires fresh reasoning.
+
+## What changed during evaluation
+
+The baseline protocol test rejected a reading and checks at the same completion key with “Append one module per completed module.” The candidate accepts an ordered section only after the last completed module and reuses that completion key on replay. The same test checks that attempting to Continue the recognition card before the reading fails and that the saved mark and module order survive reconnect.
+
+Early model runs started with diagnostic questions, invented PDF anchors for plain text, leaked missing reasoning in partial feedback, or stopped at a three-question limit after counting the reading as a question. The skill now gives diagram selection criteria, asks for a separate prerequisite in any recognition check, and requires the tutor to read back the saved session after a repeated miss. The earlier paired runs included both successful transfer and premature stopping on the same scripted learner. Treat the counts below as observed runs with these fixtures.
+
+The section structure draws on [Seneca's explanation of Core Content](https://help.senecalearning.com/en/articles/17339900-what-is-core-content). The [earlier adaptive-practice notes](../ADAPTIVE-PRACTICE.md) record the placement-first pilot.
+
+## Final paired run
+
+Six cases per revision completed in 60.2 seconds elapsed. There were 4 baseline and 2 candidate cases with hard-check failures. Case latency includes model turns and local MCP work.
+
+| Case | Baseline | Candidate |
+| --- | --- | --- |
+| Photoelectric opening | 7.5 s · Fail | 11.0 s · Pass |
+| Correct and resume | 15.0 s · Fail | 25.7 s · Fail |
+| Partial | 10.8 s · Fail | 6.5 s · Pass |
+| Repeated misconception | 9.9 s · Fail | 17.5 s · Fail |
+| Canal lock and one question | 12.6 s · Pass | 16.8 s · Pass |
+| Stop | 1.1 s · Pass | 1.6 s · Pass |
+
+Candidate failure details
+
+- Correct and resume — create_modules: modules[2].knowledgeSourceRefs[0]: The quoted snippet does not occur at the source reference.
+- Repeated misconception — Expected a saved worked example after the repeated miss
+
+## Transcript review
+
+- **Correct.** The tutor credited photon count versus energy per photon, then taught the above-threshold relationship between photon energy, work function and maximum electron kinetic energy. Replaying the completion append and reopening the lesson preserved the ordered queue.
+- **Partial.** One accepted mark began “You correctly kept the lamp’s color (and therefore frequency) the same.” The tutor then asked whether electrons were emitted and requested the photon-number/energy distinction. This elicited the missing causal link.
+- **Repeated misconception.** An earlier successful run worked the below-threshold example, then asked “Violet light is already above the threshold for this metal. Its frequency stays fixed while its intensity is doubled.” The scripted response kept maximum kinetic energy fixed and increased the emission rate. The tutor saved a correct mark. Other runs offered a nearly identical below-threshold case, counted the available slot incorrectly, or submitted a rejected snippet. The saved structure check and the transfer rubric capture different behavior.
+- **Diagrams and recognition.** The photoelectric opening diagram placed red and violet on opposite sides of a work-function marker. Some recognition checks still gave away part of the next prediction, such as which beam can eject electrons. The written card still asked for a justification, but the prior reveal reduced its evidential value.
+- **Limits and resume.** The scripted exercises test queued question counts, a learner stop and replay within a session. The bounded cases leave delayed recall and long-running native polling to separate verification.
+
+## Protocol and host checks
+
+- Local candidate discovery, skill-manifest bytes, old URI rejection and widget resource reads passed. The full PostgreSQL-enabled suite passed 122 tests. The focused HTTP, Desktop relay and completion tests and the build were checked separately.
+- The existing mixed creation benchmark had five successful measured workloads per revision, covering placement, mixed batch, Kubernetes, split batch and diagram retry. Totals ranged from 185–264 ms on baseline and 184–261 ms on the candidate at the default synthetic I/O setting.
+- Deployed read-only smoke returned HTTP 401 for anonymous access and served authenticated skill discovery and the study widget. The deployment advertised `skill://tutoring/SKILL.md`. Candidate deployment and native activation require an eligible skill-capable host connected to a deployment containing the rename.

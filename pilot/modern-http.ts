@@ -15,7 +15,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { files, transfer, uploadName, uploadTool } from "./transfer.js";
-import { loadTutoringSkill, tutoringSkillUri } from "./tutoring-skill.js";
+import { loadStudySkill, studySkillUri } from "./study-skill.js";
 
 export function modernHandler(
   legacy: McpServer,
@@ -48,7 +48,7 @@ export function modernHandler(
         { params: z.object({ cursor: z.string().optional() }) },
         async ({ cursor }) => {
           if (cursor !== undefined) throw new ProtocolError(-32602, "Unknown skills cursor");
-          const { skill } = await loadTutoringSkill();
+          const { skill } = await loadStudySkill();
           return { skills: [skill], ttlMs: 0, cacheScope: "private" };
         },
       );
@@ -56,8 +56,8 @@ export function modernHandler(
         SKILLS_GET_METHOD,
         { params: z.object({ uri: z.string() }) },
         async ({ uri }) => {
-          if (uri !== tutoringSkillUri) throw new ProtocolError(-32602, "Unknown skill");
-          const { skill } = await loadTutoringSkill();
+          if (uri !== studySkillUri) throw new ProtocolError(-32602, "Unknown skill");
+          const { skill } = await loadStudySkill();
           return { skill, ttlMs: 0, cacheScope: "private" };
         },
       );
@@ -114,8 +114,8 @@ export function modernHandler(
         cacheScope: "private",
       }));
       server.setRequestHandler("resources/read", async ({ params }) => {
-        if (params.uri === tutoringSkillUri) {
-          const { text } = await loadTutoringSkill();
+        if (params.uri === studySkillUri) {
+          const { text } = await loadStudySkill();
           return { contents: [{ uri: params.uri, mimeType: "text/markdown", text }] };
         }
         if (params.uri.startsWith("skill:"))
