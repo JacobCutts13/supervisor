@@ -1033,6 +1033,23 @@ test("a completed section queues its next reading and checks in one replay-safe 
   assert.equal(answered.modules[0].attempts[0].correct, true);
   await assert.rejects(fresh("create_modules", { ...next, requestId: check.id }), /last module/);
   assert.equal((await fresh("show_session", { sessionId })).modules.length, 4);
+
+  const written = reopened.modules.at(-1);
+  await fresh("answer_question", { moduleId: written.id, attemptId: randomUUID(),
+    answer: "Pressure would push on the gate.", continue: true, widgetKey });
+  const quickCheck = { ...next.modules[1], content: { ...next.modules[1].content,
+    prompt: "Which gate opens when the chamber reaches the upper level?",
+    choices: ["Upper gate", "Lower gate"], rationale: "The upper gate opens when the levels match." } };
+  const quickSection = { sessionId, requestId: written.id, modules: [reading("The upper gate opens last."), quickCheck] };
+  const queued = await fresh("create_modules", quickSection);
+  assert.deepEqual(queued.modules.slice(4).map(module => module.type), ["text", "multipleChoice"]);
+  assert.deepEqual((await fresh("create_modules", quickSection)).modules, queued.modules);
+  assert.equal(queued.questionCount, 4);
+  const [quickReading, quickQuestion] = queued.modules.slice(4);
+  await fresh("answer_question", { moduleId: quickReading.id, attemptId: randomUUID(), continue: true, widgetKey });
+  const finished = await fresh("answer_question", { moduleId: quickQuestion.id, attemptId: randomUUID(),
+    choiceIndices: [0], continue: true, widgetKey });
+  assert.equal(finished.modules[0].attempts[0].correct, true);
 });
 
 test("session append retries, early learner events, reconnect and stale replies", { skip: !process.env.SUPERVISOR_SEARCH_TEST_URL }, async t => {
