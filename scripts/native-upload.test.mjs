@@ -2,7 +2,7 @@ import { syntheticBook } from "./fixtures/book.mjs";
 import assert from "node:assert/strict";
 import { createHash, createHmac } from "node:crypto";
 import { createServer } from "node:http";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import test from "node:test";
 import { build } from "esbuild";
@@ -55,6 +55,10 @@ test("native PDF transfer through discovery, private staging, retry and readback
   const { buildWidget } = await import("./build-widget.mjs");
   const uploadHtml = (await buildWidget()).replace("<main ", '<main data-upload="true" ');
   const previousDirectory = process.cwd();
+  const skillPath = "skills/tutoring/SKILL.md";
+  const skillBytes = await readFile(skillPath);
+  await mkdir(join(dir, "skills/tutoring"), { recursive: true });
+  await writeFile(join(dir, skillPath), skillBytes);
   await writeFile(join(dir, "study-widget.html"), "<main></main>");
   process.chdir(dir);
   t.after(() => process.chdir(previousDirectory));
@@ -77,6 +81,7 @@ test("native PDF transfer through discovery, private staging, retry and readback
     modern = true,
   ) {
     const user = subjectPrefix.repeat(32);
+    const mcpName = method === "resources/read" ? params.uri : params.name;
     const token =
       user +
       "." +
@@ -98,7 +103,7 @@ test("native PDF transfer through discovery, private staging, retry and readback
           ? {
               "mcp-protocol-version": version,
               "mcp-method": method,
-              ...(params.name && { "mcp-name": params.name }),
+              ...(mcpName && { "mcp-name": mcpName }),
             }
           : {}),
       },
@@ -118,6 +123,42 @@ test("native PDF transfer through discovery, private staging, retry and readback
     { upload: {} },
     JSON.stringify(discover),
   );
+  await t.test("serves the tutoring catalog and exact skill bytes over modern HTTP", async () => {
+    assert.deepEqual(discover.result.capabilities.extensions["io.modelcontextprotocol/skills"], {});
+    assert.ok(discover.result.capabilities.resources);
+    const uri = "skill://tutoring/SKILL.md";
+    const { result: list } = await rpc("skills/list");
+    assert.equal(list.resultType, "complete");
+    assert.equal(typeof list.ttlMs, "number");
+    assert.equal(list.cacheScope, "private");
+    assert.equal(list.nextCursor, undefined);
+    assert.equal(list.skills.length, 1);
+    const [skill] = list.skills;
+    assert.equal(skill.uri, uri);
+    assert.equal(skill.frontmatter.name, "tutoring");
+    assert.ok(skill.frontmatter.description);
+    const { result: get } = await rpc("skills/get", { uri });
+    assert.deepEqual(get.skill, skill);
+    const response = await rpc("resources/read", { uri });
+    assert.ok(response.result, JSON.stringify(response));
+    const { result: read } = response;
+    assert.equal(read.resultType, "complete");
+    const [contents] = read.contents;
+    assert.equal(read.contents.length, 1);
+    assert.equal(contents.uri, uri);
+    assert.equal(contents.mimeType, "text/markdown");
+    const bytes = Buffer.from(contents.text, "utf8");
+    assert.deepEqual(bytes, skillBytes);
+    assert.deepEqual(skill.resources, [{
+      uri,
+      size: bytes.length,
+      digest: "sha256:" + createHash("sha256").update(bytes).digest("hex"),
+    }]);
+    assert.equal((await rpc("skills/get", { uri: "skill://missing/SKILL.md" })).error?.code, -32602);
+    assert.equal((await rpc("skills/get")).error?.code, -32602);
+    assert.equal((await rpc("skills/list", { cursor: "missing" })).error?.code, -32602);
+    assert.equal((await rpc("resources/read", { uri: "skill://tutoring/extra.md" })).error?.code, -32602);
+  });
   const previousDatabaseUrl = process.env.DATABASE_URL;
   process.env.DATABASE_URL = "postgres://localhost/discovery_only";
   const list = await rpc("tools/list");
@@ -180,6 +221,11 @@ test("native PDF transfer through discovery, private staging, retry and readback
   assert.ok(legacy.result.structuredContent.uploadUrl);
   const modernFallback = await rpc("tools/call", { name, arguments: {} }, {});
   assert.ok(modernFallback.result.structuredContent.uploadUrl);
+  const widgetUri = legacyList.result.tools.find(tool => tool.name === name)._meta.ui.resourceUri;
+  const legacyWidget = await rpc("resources/read", { uri: widgetUri }, {}, "a", false);
+  const modernWidget = await rpc("resources/read", { uri: widgetUri });
+  assert.ok(legacyWidget.result?.contents[0].text.includes("<main"));
+  assert.deepEqual(modernWidget.result?.contents, legacyWidget.result.contents);
   const bytes = Buffer.from(
     "%PDF-1.4\n1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj\n2 0 obj <</Type/Pages/Kids[3 0 R]/Count 1>> endobj\n3 0 obj <</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>> endobj\n4 0 obj <</Length 40>> stream\nBT /F1 12 Tf 20 50 Td (Chapter) Tj ET\nendstream endobj\n5 0 obj <</Type/Font/Subtype/Type1/BaseFont/Helvetica>> endobj\ntrailer <</Root 1 0 R>>\n%%EOF",
   );
@@ -310,6 +356,13 @@ test("native PDF transfer through discovery, private staging, retry and readback
   assert.deepEqual(module.content.anchor, anchor);
   assert.equal(opened._meta.rawText[module.id], chapter.map(p => p.text).join("\n\n"));
   assert.ok(opened._meta.evidenceUrls[module.id][0].endsWith("#page=198"));
+  const rawText = "A leap year has 366 days.";
+  const legacyLesson = await rpc("tools/call", {
+    name: "create_modules",
+    arguments: { modules: [{ type: "text", content: { rawText } }] },
+  }, {}, "c", false);
+  const [legacyModule] = legacyLesson.result.structuredContent.modules;
+  assert.equal(legacyLesson.result._meta.rawText[legacyModule.id], rawText);
   const figures = opened._meta.figures[module.id];
   if (!process.env.SUPERVISOR_LOCAL_BOOK)
     assert.deepEqual(figures.map(f => f.label), ["Figure 200", "Page 201", "Page 202", "Page 203", "Figure 219"]);

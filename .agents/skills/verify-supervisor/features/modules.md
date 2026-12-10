@@ -20,6 +20,8 @@ Markdown supports headings, paragraphs, emphasis, strong text, lists, blockquote
 
 ## Host and integration acceptance
 
+For the tutoring skill, run `node --test scripts/native-upload.test.mjs scripts/tutoring.test.mjs`. The local HTTP test checks discovery, the manifest against the served UTF-8 bytes, invalid requests, and widget reads on both protocol paths. In an eligible interactive host, invoke the connector's `tutoring` skill on a synthetic topic or selected source. Record native discovery and loading separately from the HTTP result.
+
 Run `npm run test:mvp` and `npm run test:pilot` only with the matching ignored `.invite-signing-key`; the deployed revision must match before calling their results evidence for a branch. Native Claude acceptance must separately verify host scrolling/resizing and upload-to-first-module. Never seed a personal learner account for verification.
 
 PR24 owns the upload app and its single finalized-source handoff. This renderer consumes the resulting `create_modules` response directly without another upload or practice action. PR27 owns citation UI: attach `citations(...)` as a sibling after `div.markdown` for a text module or after the prompt heading for a question, outside note-bound content. Do not force the text module block to `display:inline`. Preserve `knowledgeSourceRefs` and the evidence metadata maps unchanged.

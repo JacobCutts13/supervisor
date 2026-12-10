@@ -5,11 +5,17 @@ import {
   Server,
 } from "@modelcontextprotocol/server";
 import type { Tool, CallToolResult } from "@modelcontextprotocol/server";
+import {
+  SKILLS_EXTENSION_ID,
+  SKILLS_GET_METHOD,
+  SKILLS_LIST_METHOD,
+} from "@modelcontextprotocol/server/ext/skills";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { files, transfer, uploadName, uploadTool } from "./transfer.js";
+import { loadTutoringSkill, tutoringSkillUri } from "./tutoring-skill.js";
 
 export function modernHandler(
   legacy: McpServer,
@@ -33,8 +39,26 @@ export function modernHandler(
           capabilities: {
             tools: {},
             resources: {},
-            extensions: { [files]: { upload: {} } },
+            extensions: { [files]: { upload: {} }, [SKILLS_EXTENSION_ID]: {} },
           },
+        },
+      );
+      server.setRequestHandler(
+        SKILLS_LIST_METHOD,
+        { params: z.object({ cursor: z.string().optional() }) },
+        async ({ cursor }) => {
+          if (cursor !== undefined) throw new ProtocolError(-32602, "Unknown skills cursor");
+          const { skill } = await loadTutoringSkill();
+          return { skills: [skill], ttlMs: 0, cacheScope: "private" };
+        },
+      );
+      server.setRequestHandler(
+        SKILLS_GET_METHOD,
+        { params: z.object({ uri: z.string() }) },
+        async ({ uri }) => {
+          if (uri !== tutoringSkillUri) throw new ProtocolError(-32602, "Unknown skill");
+          const { skill } = await loadTutoringSkill();
+          return { skill, ttlMs: 0, cacheScope: "private" };
         },
       );
       server.setRequestHandler("tools/list", async () => {
@@ -89,9 +113,15 @@ export function modernHandler(
         ttlMs: 0,
         cacheScope: "private",
       }));
-      server.setRequestHandler("resources/read", async ({ params }) =>
-        (await connect()).readResource(params),
-      );
+      server.setRequestHandler("resources/read", async ({ params }) => {
+        if (params.uri === tutoringSkillUri) {
+          const { text } = await loadTutoringSkill();
+          return { contents: [{ uri: params.uri, mimeType: "text/markdown", text }] };
+        }
+        if (params.uri.startsWith("skill:"))
+          throw new ProtocolError(-32602, "Unknown skill resource");
+        return (await connect()).readResource(params);
+      });
       return server;
     },
     { legacy: "reject", responseMode: "json" },
