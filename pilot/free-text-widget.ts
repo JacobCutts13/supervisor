@@ -50,7 +50,7 @@ export function freeTextWidget(app: App, write: (request: Parameters<App["callSe
     let timeout: ReturnType<typeof setTimeout> | undefined;
     const toolbar = document.createElement("div"); toolbar.className = "ui-toolbar written-actions";
     const shortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘ ↵" : "Ctrl ↵";
-    const submit = actionButton("Submit answer", "↑", shortcut); submit.classList.add("primary");
+    const submit = actionButton("Submit answer", "↑", shortcut);
     submit.setAttribute("aria-keyshortcuts", "Control+Enter Meta+Enter");
     const status = document.createElement("p"); status.setAttribute("role", "status");
     const retryButton = actionButton("Retry saving answer", "↻"); retryButton.hidden = true;
