@@ -89,16 +89,20 @@ for (const width of [360,640]) for (const theme of ['light','dark']) test(`writt
  const styles=await frame.locator('.assessment').evaluateAll(els=>els.map(el=>({background:getComputedStyle(el).backgroundColor,border:getComputedStyle(el).borderColor})));
  assert.notDeepEqual(styles[0],styles[1]);assert.notDeepEqual(styles[0],styles[2]);assert.deepEqual(styles[1],styles[3]);
  for(const [text,field] of [['**Response** 3','answer:a3'],['Feedback 3','feedback:a3'],['Explain your reasoning.','followUp:a2'],['Walk through recovery.','prompt']]) {
+  const beforeSave = writes.length;
   const geometry=await frame.locator('[data-module-id=written]').boundingBox();
   const passage=frame.getByText(text,{exact:field!=='answer:a3'});await passage.scrollIntoViewIfNeeded();await passage.evaluate((el,quote)=>{const range=document.createRange();const start=el.textContent.indexOf(quote);range.setStart(el.firstChild,start);range.setEnd(el.firstChild,start+quote.length);getSelection().removeAllRanges();getSelection().addRange(range);el.closest('.markdown').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));},text);
   const box=frame.getByRole('textbox',{name:'Add a note'});await box.fill('Check this');await frame.getByRole('button',{name:/Save/}).click();await frame.locator('mark').filter({hasText:text}).waitFor();
   assert.equal((await frame.locator('[data-module-id=written]').boundingBox()).height,geometry.height,'saving a note retains card geometry');
-  assert.equal(writes.at(-1).arguments.passage.field,field);assert.equal(writes.at(-1).arguments.passage.quote,text);
+  const saves = writes.slice(beforeSave).filter(call => call.name === 'save_note' && call.arguments.passage);
+  assert.equal(saves.length, 1);
+  const savedPassage = saves[0].arguments.passage;
+  assert.equal(savedPassage.field,field);assert.equal(savedPassage.quote,text);
   if(field==='answer:a3') {
-   assert.equal(writes.at(-1).arguments.passage.start,14);
+   assert.equal(savedPassage.start,14);
    assert.equal(await frame.locator('mark').filter({hasText:text}).evaluate(el=>getComputedStyle(el).whiteSpace),'pre-wrap');
   }
-  if(field==='prompt')assert.equal(writes.at(-1).arguments.passage.start,prompt.indexOf('Walk'));
+  if(field==='prompt')assert.equal(savedPassage.start,prompt.indexOf('Walk'));
   assert.equal(await frame.locator('mark').filter({hasText:text}).evaluate(el=>el===document.activeElement),true);
  }
  assert.equal(await frame.locator('main').evaluate(el=>el.scrollWidth>document.documentElement.clientWidth),false);
