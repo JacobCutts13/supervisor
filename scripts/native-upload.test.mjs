@@ -127,6 +127,7 @@ test("native PDF transfer through discovery, private staging, retry and readback
     assert.deepEqual(discover.result.capabilities.extensions["io.modelcontextprotocol/skills"], {});
     assert.ok(discover.result.capabilities.resources);
     const uri = "skill://study/SKILL.md";
+    assert.ok(discover.result.instructions.includes(uri));
     const { result: list } = await rpc("skills/list");
     assert.equal(list.resultType, "complete");
     assert.equal(typeof list.ttlMs, "number");
@@ -137,6 +138,15 @@ test("native PDF transfer through discovery, private staging, retry and readback
     assert.equal(skill.uri, uri);
     assert.equal(skill.frontmatter.name, "study");
     assert.ok(skill.frontmatter.description);
+    const { result: resources } = await rpc("resources/list");
+    const metadata = {
+      uri,
+      name: skill.frontmatter.name,
+      description: skill.frontmatter.description,
+      mimeType: "text/markdown",
+    };
+    assert.deepEqual(resources.resources.find(resource => resource.uri === uri), metadata);
+    assert.ok(resources.resources.some(resource => resource.uri.startsWith("ui://")));
     const { result: get } = await rpc("skills/get", { uri });
     assert.deepEqual(get.skill, skill);
     const response = await rpc("resources/read", { uri });
@@ -147,6 +157,8 @@ test("native PDF transfer through discovery, private staging, retry and readback
     assert.equal(read.contents.length, 1);
     assert.equal(contents.uri, uri);
     assert.equal(contents.mimeType, "text/markdown");
+    assert.equal(contents.name, metadata.name);
+    assert.equal(contents.description, metadata.description);
     const bytes = Buffer.from(contents.text, "utf8");
     assert.deepEqual(bytes, skillBytes);
     assert.deepEqual(skill.resources, [{

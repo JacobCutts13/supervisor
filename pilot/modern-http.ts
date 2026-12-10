@@ -35,7 +35,7 @@ export function modernHandler(
       const server = new Server(
         { name: "Supervisor", version: "0.1.0" },
         {
-          instructions: tutoringInstructions,
+          instructions: tutoringInstructions + " The study skill is available at " + studySkillUri + ".",
           capabilities: {
             tools: {},
             resources: {},
@@ -103,11 +103,16 @@ export function modernHandler(
           resultType: "complete",
         };
       });
-      server.setRequestHandler("resources/list", async () => ({
-        ...(await (await connect()).listResources()),
-        ttlMs: 0,
-        cacheScope: "private",
-      }));
+      server.setRequestHandler("resources/list", async () => {
+        const listing = await (await connect()).listResources();
+        const { resource } = await loadStudySkill();
+        return {
+          ...listing,
+          resources: [...listing.resources, resource],
+          ttlMs: 0,
+          cacheScope: "private",
+        };
+      });
       server.setRequestHandler("resources/templates/list", async () => ({
         ...(await (await connect()).listResourceTemplates()),
         ttlMs: 0,
@@ -115,8 +120,8 @@ export function modernHandler(
       }));
       server.setRequestHandler("resources/read", async ({ params }) => {
         if (params.uri === studySkillUri) {
-          const { text } = await loadStudySkill();
-          return { contents: [{ uri: params.uri, mimeType: "text/markdown", text }] };
+          const { resource, text } = await loadStudySkill();
+          return { contents: [{ ...resource, text }], ttlMs: 0, cacheScope: "private" };
         }
         if (params.uri.startsWith("skill:"))
           throw new ProtocolError(-32602, "Unknown skill resource");

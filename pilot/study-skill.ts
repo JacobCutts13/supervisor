@@ -7,5 +7,11 @@ export const studySkillUri = `skill://${name}/SKILL.md`;
 export async function loadStudySkill() {
   const bytes = await readFile(`skills/${name}/SKILL.md`);
   const skill = await skillEntry(name, { "SKILL.md": bytes });
-  return { skill, text: bytes.toString("utf8") };
+  const resource = {
+    uri: studySkillUri,
+    name,
+    description: skill.frontmatter.description,
+    mimeType: "text/markdown",
+  };
+  return { skill, resource, text: bytes.toString("utf8") };
 }
