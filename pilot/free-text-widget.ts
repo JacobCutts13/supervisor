@@ -11,7 +11,7 @@ export function mergeWrittenAttempts(current: Attempt[], saved: Attempt[]) {
     return !attempt.assessment && known?.assessment ? { ...attempt, assessment: known.assessment } : attempt;
   });
 }
-export function freeTextWidget(app: App, write: (request: Parameters<App["callServerTool"]>[0]) => Promise<Awaited<ReturnType<App["callServerTool"]>>>, changed: (moduleId: string, saving: boolean, failed: boolean) => void, annotate: (element: HTMLElement, moduleId: string, field: string) => void, notesSignature: () => string, sessionActive: () => boolean, widgetKey: () => string | undefined) {
+export function freeTextWidget(app: App, write: (request: Parameters<App["callServerTool"]>[0]) => Promise<Awaited<ReturnType<App["callServerTool"]>>>, changed: (attempt: Attempt, saving: boolean, failed: boolean) => void, annotate: (element: HTMLElement, moduleId: string, field: string) => void, notesSignature: () => string, sessionActive: () => boolean, widgetKey: () => string | undefined) {
   const views = new Map<string, { element: HTMLElement; update: (module: FreeText) => void }>();
   return (module: FreeText) => {
     const existing = views.get(module.id);
@@ -147,21 +147,21 @@ export function freeTextWidget(app: App, write: (request: Parameters<App["callSe
       previousSubmission = attempt;
       current.attempts.push(attempt);
       inFlight = true; failed = false; status.textContent = ""; update(current);
-      changed(current.id, true, false);
+      changed(attempt, true, false);
       try {
         const response = await write({ name: "answer_question", arguments: { moduleId: current.id, attemptId: attempt.id, answer, ...(widgetKey() && { continue: true, widgetKey: widgetKey() }) } });
         const saved = (response.structuredContent?.modules as PresentedModule[] | undefined)?.find(m => m.id === current.id);
         if (saved?.type !== "freeText" || !saved.attempts.some(a => a.id === attempt.id)) throw Error("Unconfirmed answer");
         current.attempts = mergeWrittenAttempts(current.attempts, saved.attempts);
         inFlight = false;
-        changed(current.id, false, false);
+        changed(attempt, false, false);
         void ask(attempt);
       } catch {
         inFlight = false;
         status.textContent = "Could not confirm the saved answer. Retry uses the same attempt.";
         current.attempts = current.attempts.filter(a => a.id !== attempt.id);
         failed = true;
-        changed(current.id, false, true);
+        changed(attempt, false, true);
       }
       update(current);
     }
