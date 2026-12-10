@@ -1,6 +1,6 @@
 # Study skill evaluation
 
-The first paired benchmarks compare the placement-first baseline from `3874bc4` with the candidate. The independent review follow-up compares the previous PR head `edf69ab` with the revised candidate. Each pair uses the same model and settings, authored source, question limit and scripted learner responses. The three photoelectric-effect branches start with the same saved reading and written question. A separate canal-lock case starts with an empty lesson and a one-question limit.
+The first paired benchmarks compare the placement-first baseline from `3874bc4` with the candidate. The first review follow-up compares `edf69ab` with its candidate. The opening-review pairs compare `c91e1ed` with the revised candidate. Each pair uses the same model and settings, authored source, question limit and scripted learner responses. The three photoelectric-effect branches start with the same saved reading and written question. A separate canal-lock case starts with an empty lesson and a one-question limit.
 
 ## Rerun
 
@@ -15,7 +15,7 @@ Install dependencies and use a disposable loopback PostgreSQL database initializ
 )
 ```
 
-For the review comparison, replace the archive commit with `edf69ab` and set `STUDY_BASE_SKILL=skills/study/SKILL.md` on the benchmark command.
+For the opening review comparison, replace the archive commit with `c91e1ed` and set `STUDY_BASE_SKILL=skills/study/SKILL.md` on the benchmark command. Use `STUDY_CASE=opening` for the selective case or `STUDY_OPENING_CONTROLS=1` for the authored leakage controls.
 
 The default model is `gpt-5.6-terra`, with reasoning disabled and temperature zero. `STUDY_CASE=opening,misconception` selects cases for faster iteration. Candidate outcome failures exit nonzero. The JSONL on stdout reports saved lessons, tool calls, event payloads, case latency, `outcomeFailures` and `toolFailures`. Use `STUDY_STRICT=1` to make any rejected tool call fail the run, including recovered calls. Model output can vary between runs.
 
@@ -112,6 +112,26 @@ The final candidate passed all three selective cases, then ran two complete pair
 The candidate passed both misconception probes and both transfers, with no leakage verdicts. For instance, one first mark said “Brightness and photon energy need to be considered separately.” The inverse transfer then asked which beam had the higher frequency given a difference in measured maximum kinetic energy. All four transfer prompts matched the authored scenario after whitespace normalization, and both candidate authored answers received a correct mark. The previous head leaked the probe answer in both runs and also leaked the transfer answer in one. The two judges agreed on the leakage verdicts for all 12 evaluated probe or transfer questions in the final pairs. An exploratory forward-transfer judgment split on whether the worked example supplied the same inference. Any split with a leakage verdict fails the case.
 
 The remaining candidate failure was a partial-answer turn that submitted an invalid group combining the probe and a later section. It first omitted written grading criteria, then still supplied the wrong group shape. The runtime rejected both calls and ultimately saved one valid un-leaked probe. Both rejected calls count against that case because the successful save changed the activities, rather than repairing only a field. The candidate passed the held-out canal-lock case in both repetitions. The previous head reset the cursor in one held-out run. Neither final candidate run reset its cursor.
+
+## Opening review
+
+The reviewed openings both taught the red-versus-violet result and then asked learners for that same comparison. One diagram labeled the electron-escape outcomes directly. The study skill now drafts the reasoning check first and checks the opening reading, diagram labels and alt text, earlier feedback and question for a repeated inference. A probe now calls for one written draft with its criteria and citations before the next section can be planned.
+
+The opening fixture requests a diagram and a separate term-recognition check before a new written application, within a two-question limit. A single 3 eV beam shines on two metals with work functions of 2.5 and 3.5 eV. The scripted answer explains why only metal A emits. Reworded prompts must pass both answer-fit judgments before submission. The opening leakage check sees the actual saved text or visualizer, visible earlier choice and its saved rationale, plus any chat from the tutor before the first written submission.
+
+Both judges caught the explicit diagram leak, the equivalent red/violet comparison using threshold labels, and the correct result exposed via choice feedback. Both accepted the fresh two-metal comparison after calibration. In the earlier control, one judge treated the shared rule itself as leakage. The revised rubric distinguishes a rule needed to solve a new case from an equivalent worked case. A split decision still fails the quality gate.
+
+In a selective paired run, both tutors saved a diagram, a recognition card and the authored written question. The previous head's diagram labeled the actual 2.5 eV and 3.5 eV thresholds “threshold met” and “threshold not met.” The candidate diagram taught two photon energies at one threshold, leaving the two-metal comparison unanswered. Both judges also rescreened the two recorded openings from independent review and flagged both as leaks.
+
+Two full pairs used the same authored opening and all six fixtures. Strict means all saved and quality checks passed with no rejected tool calls. Saved covers persisted activities, required grading, constraints and unrecovered tool failures independently of judge findings. Quality covers the opening, partial and misconception cases, with a pass requiring all applicable probe or transfer judgments and answer-fit checks.
+
+| Pair | Elapsed | Previous head strict · saved · quality | Revised candidate strict · saved · quality |
+| --- | --- | --- | --- |
+| 1 | 73.7 s | 4/6 · 5/6 · 1/3 | 6/6 · 6/6 · 3/3 |
+| 2 | 63.5 s | 4/6 · 6/6 · 1/3 | 5/6 · 6/6 · 2/3 |
+| Total | 137.3 s | 8/12 · 11/12 · 2/6 | 11/12 · 12/12 · 5/6 |
+
+Both candidate openings passed all three measures. Both retained the diagram and recognition card, left the new comparison unsolved, and gave the authored written answer a correct mark. Both previous-head openings revealed the answer to the written question. The candidate had 0 rejected tool calls across the full pairs. Its remaining failure was partial-answer feedback that said emission “still does not occur” before asking whether brighter red light could eject an electron. The judges agreed on all 16 leakage verdict pairs in the full runs. The final result reflects the opening gate; the earlier scores did not cover that gate.
 
 ## Protocol and host checks
 
