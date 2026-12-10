@@ -58,7 +58,7 @@ if (process.argv[2] === "serve") {
   await createServer(store, "", access).connect(transport);
   const receive = transport.onmessage;
   const calls = new Map();
-  let emptyAfterMark = false;
+  let emptyWaitsAfterMark = 0;
   let secondScheduled = false;
   transport.onmessage = (message, ...args) => {
     if (message.method === "tools/call") {
@@ -67,7 +67,7 @@ if (process.argv[2] === "serve") {
       const batch = session.modules?.batches[0];
       const { sessionId, cursor = 0, waitMs = 30000, attemptId } = call.arguments;
       log("start " + JSON.stringify({tool:call.name, sessionId:sessionId ?? batch?.sessionId, ...(call.name === "poll_session_events" && {cursor, waitMs}), attemptId}));
-      if (call.name === "poll_session_events" && sessionId === batch?.sessionId && emptyAfterMark && !secondScheduled) {
+      if (call.name === "poll_session_events" && sessionId === batch?.sessionId && emptyWaitsAfterMark >= 5 && !secondScheduled) {
         secondScheduled = true;
         setTimeout(async () => {
           const second = batch.modules[1];
@@ -89,7 +89,7 @@ if (process.argv[2] === "serve") {
       const batch = session.modules?.batches[0];
       const count = data?.events?.length;
       if (call.name === "poll_session_events" && ok && count === 0 && call.arguments.sessionId === batch?.sessionId &&
-          session.modules?.attempts[0]?.assessment && ms >= 14900) emptyAfterMark = true;
+          session.modules?.attempts[0]?.assessment && ms >= 29900) emptyWaitsAfterMark++;
       log("end " + JSON.stringify({tool:call.name,ok,ms,sessionId:call.arguments.sessionId ?? batch?.sessionId,
         cursor:data?.cursor, events:count, ...(call.name === "poll_session_events" && {waitMs:call.arguments.waitMs ?? 30000}), attemptId:call.arguments.attemptId}));
       calls.delete(response.id);
@@ -118,7 +118,7 @@ if (process.argv[2] === "serve") {
     const idle = polls.slice(lastEvent + 1);
     console.log("Consecutive empty waits at exit:", idle.length, "durations in ms:", idle.map(poll => poll.ms));
     assert.equal(code,0);
-    assert.equal(idle.length,5,"Host stopped outside the five-empty-wait policy");
+    assert.ok(transcript.includes("learner saved Q2"), "Host must renew after five empty waits to receive Q2");
     assert.ok(idle.every(poll => poll.ok && poll.events === 0 && poll.waitMs >= 30000 && poll.ms >= poll.waitMs - 100),"Short or unsuccessful idle wait");
     const final = JSON.parse(await readFile(eventsFile + ".json","utf8"));
     assert.equal(final.modules.batches.length,1);
@@ -127,7 +127,7 @@ if (process.argv[2] === "serve") {
     assert.equal(final.modules.attempts[0].assessment?.outcome,"partial");
     assert.doesNotMatch(chat,/send (?:me )?a message|message me|ping me/i);
     assert.ok(final.modules.attempts.every(a => a.assessment));
-    assert.match(transcript, /learner saved Q2/);
+
     assert.match(transcript, /end .*"tool":"reply_to_note","ok":true/);
   } finally { await rm(dir, {recursive:true,force:true}); }
 }
