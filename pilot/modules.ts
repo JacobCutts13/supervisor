@@ -353,7 +353,7 @@ export function registerModuleTools(
         destructiveHint: true,
       },
       description:
-        "Saves and displays 1–12 text, visualizer, multipleChoice or freeText modules in the supplied order. Use text for material to read and annotate. Supply rawText for inline prose or knowledgeSourceId for a whole saved source. When asked to open a chapter, supply its inclusive physical PDF anchor in content. When asked to teach, read the chapter and create the requested teaching activity. Other module types require source references. Put scenario context and the actual question in separate prompt paragraphs. Do not embed diagnostic counters or progress labels in the prompt; the widget shows progress. At a study boundary append one targeted module, or queue one text or visualizer, optionally one multipleChoice check, then one freeText check. Use the sessionId and completed moduleId as requestId. A grouped section can only follow the completed last module. For a separate learner-requested addition use the existing sessionId and a fresh requestId. Reuse the same arguments on retry. After success quietly poll_session_events. Omit skill tables, lesson recaps and repeated questions unless the user asks for them. If the call fails or Supervisor is unreachable, briefly report that creation is unconfirmed.",
+        "Saves and displays 1–12 text, visualizer, multipleChoice or freeText modules in the supplied order. Use text for material to read and annotate. Supply rawText for inline prose or knowledgeSourceId for a whole saved source. When asked to open a chapter, supply its inclusive physical PDF anchor in content. When asked to teach, read the chapter and create the requested teaching activity. Other module types require source references. Put scenario context and the actual question in separate prompt paragraphs. Do not embed diagnostic counters or progress labels in the prompt; the widget shows progress. At a study boundary append one targeted module, or queue one text or visualizer, optionally one multipleChoice check, then one freeText check. Use the sessionId and completed moduleId as requestId. A grouped section requires the last module and its predecessors to be complete. For a separate learner-requested addition use the existing sessionId and a fresh requestId. Reuse the same arguments on retry. After success quietly poll_session_events. Omit skill tables, lesson recaps and repeated questions unless the user asks for them. If the call fails or Supervisor is unreachable, briefly report that creation is unconfirmed.",
       inputSchema: { sessionId: z.uuid().optional(), requestId: z.uuid().optional(), independent: z.boolean().optional(), modules: z.array(draft).min(1).max(12) },
       _meta: meta,
     },
@@ -377,8 +377,13 @@ export function registerModuleTools(
             (modules.length === 2 || modules[1].type === "multipleChoice")
           )) throw Error("Append one module or one teaching module followed by up to two checks ending in freeText.");
           if (existing) return { existing, target };
-          if (grouped && completed !== target.modules.at(-1))
-            throw Error("Queue a section after the last module.");
+          if (grouped) {
+            if (completed !== target.modules.at(-1)) throw Error("Queue a section after the last module.");
+            // A legacy reveal position inferred from the latest answer does not prove predecessors were completed.
+            const finished = new Set(continuedModules({ ...target, continuedModuleIds: target.continuedModuleIds ?? [] }, library.attempts));
+            if (target.modules.slice(0, -1).some(module => !finished.has(module.id)))
+              throw Error("Complete the previous modules before queuing a section.");
+          }
           if (!continuedModules(target, library.attempts).includes(completed.id) &&
               !library.attempts.some(attempt => attempt.moduleId === completed.id))
             throw Error("The learner has not completed this module.");

@@ -969,6 +969,32 @@ test("a completion adds one targeted question even when a resumed tutor phrases 
   assert.equal(replay.modules[1].content.prompt, next.modules[0].content.prompt);
 });
 
+test("grouped append requires the saved tail and its predecessors to be complete", async t => {
+  const widgetKey = "a".repeat(64);
+  const { connect } = await learner(t, { validateRefs: async () => {}, evidenceUrl: () => null, noteWidgetKey: widgetKey });
+  const call = await connect();
+  const knowledgeSourceRefs = [{ knowledgeSourceId: randomUUID() }];
+  const reading = { type: "text", content: { rawText: "Lesson material." }, knowledgeSourceRefs };
+  const question = { type: "freeText", content: { prompt: "Why?", criteria: "Explain." }, knowledgeSourceRefs };
+  const modules = [reading, question];
+  const { sessionId, modules: [first, tail] } = await call("create_modules", { modules });
+  await call("answer_question", { moduleId: tail.id, attemptId: randomUUID(), answer: "Saved out of order." });
+  const append = { sessionId, requestId: tail.id, modules };
+  await assert.rejects(call("create_modules", append));
+  assert.deepEqual((await call("show_session", { sessionId })).modules.map(module => module.id), [first.id, tail.id]);
+
+  await call("answer_question", { moduleId: first.id, attemptId: randomUUID(), continue: true, widgetKey });
+  const saved = await call("create_modules", append);
+  assert.deepEqual(saved.modules.map(module => module.type), ["text", "freeText", "text", "freeText"]);
+  assert.deepEqual((await call("create_modules", append)).modules, saved.modules);
+
+  const legacy = await call("create_modules", { requestId: randomUUID(), modules });
+  const lockedTail = legacy.modules.at(-1);
+  await call("answer_question", { moduleId: lockedTail.id, attemptId: randomUUID(), answer: "Legacy answer." });
+  const single = await call("create_modules", { sessionId: legacy.sessionId, requestId: lockedTail.id, modules: [question] });
+  assert.deepEqual(single.modules.map(module => module.type), ["text", "freeText", "freeText"]);
+});
+
 test("a completed section queues its next reading and checks in one replay-safe append", async t => {
   const widgetKey = "a".repeat(64);
   const { connect } = await learner(t, { validateRefs: async () => {}, evidenceUrl: () => null, noteWidgetKey: widgetKey });

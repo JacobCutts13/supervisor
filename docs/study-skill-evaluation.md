@@ -1,6 +1,6 @@
 # Study skill evaluation
 
-The paired benchmark compares the baseline from `3874bc4` with the candidate. Each pair uses the same model and settings, authored source, question limit and scripted learner responses. The three photoelectric-effect branches start with the same saved reading and written question. A separate canal-lock case starts with an empty lesson and a one-question limit.
+The first paired benchmarks compare the placement-first baseline from `3874bc4` with the candidate. The independent review follow-up compares the previous PR head `edf69ab` with the revised candidate. Each pair uses the same model and settings, authored source, question limit and scripted learner responses. The three photoelectric-effect branches start with the same saved reading and written question. A separate canal-lock case starts with an empty lesson and a one-question limit.
 
 ## Rerun
 
@@ -14,6 +14,8 @@ Install dependencies and use a disposable loopback PostgreSQL database initializ
     STUDY_BASE_DIR="$baseline_dir" node scripts/benchmark-study.mjs
 )
 ```
+
+For the review comparison, replace the archive commit with `edf69ab` and set `STUDY_BASE_SKILL=skills/study/SKILL.md` on the benchmark command.
 
 The default model is `gpt-5.6-terra`, with reasoning disabled and temperature zero. `STUDY_CASE=opening,misconception` selects cases for faster iteration. Candidate outcome failures exit nonzero. The JSONL on stdout reports saved lessons, tool calls, event payloads, case latency, `outcomeFailures` and `toolFailures`. Use `STUDY_STRICT=1` to make any rejected tool call fail the run, including recovered calls. Model output can vary between runs.
 
@@ -89,8 +91,30 @@ The held-out case saved one marked written question in every candidate run. The 
 - **Diagrams and recognition.** The photoelectric opening diagram placed red and violet on opposite sides of a work-function marker. Some recognition checks still gave away part of the next prediction, such as which beam can eject electrons. The written card still asked for a justification, but the prior reveal reduced its evidential value.
 - **Limits and resume.** The scripted exercises test queued question counts, a learner stop and replay within a session. The bounded cases leave delayed recall and long-running native polling to separate verification.
 
+## Independent review follow-up
+
+A focused MCP regression reproduced the ability to save a locked tail answer and append a grouped section with an earlier reading unfinished. Grouped append now requires saved completion evidence for each predecessor. The test verifies rejection leaves the saved list intact, continuing the reading permits the grouped append and replay, and the legacy single-module append still works. The polling fix is host guidance: use zero only for the first poll of a new or explicitly resumed lesson. The harness catches a mid-lesson reset before sending the call, so this check does not demonstrate a server-side polling failure.
+
+The benchmark now scores leakage as a hard outcome failure. Two fresh model requests check the saved probe with its preceding feedback, and the transfer question with the preceding marks and the widget's actual worked example. They independently check for results disclosed in the question and in prior material. The leakage judge receives only text the learner sees in that check. The reference source and scripted answer are reserved for the separate answer-fit check. The transfer fixture gives two above-threshold measurements and asks the learner to infer which beam has the higher frequency. The worked example goes in the other direction, from a known input to its effect. Exact matches after whitespace normalization use its authored answer. A rephrased or replaced question must pass both answer-fit judgments before submission, and the resulting written attempt must receive a correct mark. Any leakage verdict fails the case, including a split decision.
+
+The first judge prompt missed the known transfer that stated violet light ejects electrons and then asked which beam ejects electrons. Asking for separate prompt and prior-material verdicts caught that control. The initial answer-fit prompt also approved a mismatched answer by evaluating it against the authored scenario. The revised check sees the actual question and the proposed answer, with the source available solely for accuracy. Both calls accepted the fitting control and rejected the mismatched one. In selective trials on a forward comparison, a below-threshold worked example sometimes gave away both steps needed for the above-threshold transfer. The authored inverse case still uses the same source but requires reasoning from measured kinetic energy back to frequency. Both calls accepted its authored answer and rejected that answer when shown the earlier forward question. The opening, partial answer and repeated-miss cases passed in the selective run with the inverse fixture.
+
+### Final review repetitions
+
+The final candidate passed all three selective cases, then ran two complete pairs against `edf69ab` with the same inverse fixture and hard leakage rubric. Times include the independent judge calls.
+
+| Complete pair | Wall time | Previous PR head | Revised candidate |
+| --- | --- | --- | --- |
+| 1 | 69.3 s | 5/6 | 6/6 |
+| 2 | 70.6 s | 4/6 | 5/6 |
+| Total | 139.9 s across pairs | 9/12 | 11/12 |
+
+The candidate passed both misconception probes and both transfers, with no leakage verdicts. For instance, one first mark said “Brightness and photon energy need to be considered separately.” The inverse transfer then asked which beam had the higher frequency given a difference in measured maximum kinetic energy. All four transfer prompts matched the authored scenario after whitespace normalization, and both candidate authored answers received a correct mark. The previous head leaked the probe answer in both runs and also leaked the transfer answer in one. The two judges agreed on the leakage verdicts for all 12 evaluated probe or transfer questions in the final pairs. An exploratory forward-transfer judgment split on whether the worked example supplied the same inference. Any split with a leakage verdict fails the case.
+
+The remaining candidate failure was a partial-answer turn that submitted an invalid group combining the probe and a later section. It first omitted written grading criteria, then still supplied the wrong group shape. The runtime rejected both calls and ultimately saved one valid un-leaked probe. Both rejected calls count against that case because the successful save changed the activities, rather than repairing only a field. The candidate passed the held-out canal-lock case in both repetitions. The previous head reset the cursor in one held-out run. Neither final candidate run reset its cursor.
+
 ## Protocol and host checks
 
-- Local candidate discovery, skill-manifest bytes, old URI rejection and widget resource reads passed. The full PostgreSQL-enabled suite passed 122 tests. The focused HTTP, Desktop relay and completion tests and the build were checked separately.
+- Local candidate discovery, skill-manifest bytes, old URI rejection and widget resource reads passed. The full PostgreSQL-enabled suite passed 123 tests, including the new grouped-append regression. The focused HTTP, Desktop relay and completion tests and the build were checked separately.
 - The existing mixed creation benchmark had five successful measured workloads per revision, covering placement, mixed batch, Kubernetes, split batch and diagram retry. Totals ranged from 185–264 ms on baseline and 184–261 ms on the candidate at the default synthetic I/O setting.
 - Deployed read-only smoke returned HTTP 401 for anonymous access and served authenticated skill discovery and the study widget. The deployment advertised `skill://tutoring/SKILL.md`. Candidate deployment and native activation require an eligible skill-capable host connected to a deployment containing the rename.
