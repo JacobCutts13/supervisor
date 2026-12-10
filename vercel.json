@@ -5,7 +5,7 @@
       "includeFiles": "shell.html"
     },
     "api/mcp.ts": {
-      "includeFiles": "{study-widget.html,node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs,node_modules/@napi-rs/canvas*/**}"
+      "includeFiles": "{study-widget.html,skills/tutoring/SKILL.md,node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs,node_modules/@napi-rs/canvas*/**}"
     },
     "api/source.ts": {
       "includeFiles": "{node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs,node_modules/@napi-rs/canvas*/**}"
