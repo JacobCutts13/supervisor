@@ -81,6 +81,7 @@ main[data-modules] .correct { background: var(--color-background-success, light-
 main[data-modules] .incorrect { background: var(--color-background-danger, light-dark(#fff4f4, #3d282c)); border-color: var(--color-border-danger, light-dark(#d69b9b, #94666c)); }
 main[data-modules] p:is(.correct,.incorrect) { border-radius: 8px; padding: 12px; }
 main[data-modules] p:empty { display: none; }
+main[data-modules] .lesson-progress { margin: 0 0 8px; color: var(--muted); font-size: .875em; }
 main[data-modules] article {
   margin: 8px 0 16px;
   border: 1px solid var(--line);

@@ -18,6 +18,7 @@ export async function prepareActivity(page, onCall, onMessage, hostContext, onOp
             bridge.setHostContext(hostContext);
           };
           window.changeTheme = theme => window.changeHostContext({ theme });
+          window.deliverToolResult = result => bridge.sendToolResult(result);
           if (window.requestDisplayMode) bridge.onrequestdisplaymode = ({ mode }) => window.requestDisplayMode(mode);
           if (messages) bridge.onmessage = params => window.receiveMessage(params);
           bridge.oncalltool = params => window.forward(params);

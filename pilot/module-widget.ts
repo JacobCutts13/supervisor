@@ -109,23 +109,27 @@ export function mountModules(
     writeSlots.delete(key);
     return response;
   }
-  const submissions = new Map<string, { navigation: number; scroll: number }>();
-  const freeText = freeTextWidget(app, write, (moduleId, saving, failed) => {
-    if (saving) submissions.set(moduleId, { navigation, scroll: scrollY });
+  const submissions = new Map<string, {
+    attemptId: string; navigation: number; scroll: number; height: number;
+    viewport: ReturnType<typeof visibleViewport>;
+  }>();
+  const freeText = freeTextWidget(app, write, ({ moduleId, id }, saving, failed) => {
+    if (saving) submissions.set(moduleId, { attemptId: id, navigation, scroll: scrollY, height: innerHeight, viewport: visibleViewport() });
+    if (failed) submissions.delete(moduleId);
     if (!saving && !failed) continued.add(moduleId);
     if (saving) pending.add(moduleId); else pending.delete(moduleId);
     if (failed) failures.set(moduleId, "Could not confirm the saved answer."); else failures.delete(moduleId);
     render();
-    if (failed) submissions.delete(moduleId);
   }, (element, moduleId, field) => passage(element, moduleId, field), () => JSON.stringify(notes), () => Boolean(sessionId), () => widgetKey);
   const optimisticAttempts = new Map<string, string>();
   let navigation = 0;
   window.addEventListener("blur", () => navigation++);
-  root.addEventListener("touchmove", () => navigation++, { passive:true });
-  root.addEventListener("pointerdown", () => navigation++);
+  document.addEventListener("visibilitychange", () => navigation++);
+  window.addEventListener("touchmove", () => navigation++, { passive:true });
+  window.addEventListener("pointerdown", () => navigation++);
   // Count the initiating shortcut before its target captures the submission state.
-  root.addEventListener("keydown", () => navigation++, { capture: true });
-  root.addEventListener("wheel", () => navigation++, { passive: true });
+  window.addEventListener("keydown", () => navigation++, { capture: true });
+  window.addEventListener("wheel", () => navigation++, { passive: true });
   let widgetKey: string | undefined;
   const bindNote = noteWidget(
     async (change) => {
@@ -427,10 +431,19 @@ export function mountModules(
       target.scrollIntoView({ behavior: "instant", block: "start" });
     }
   }
+  const lessonProgress = document.createElement("p");
+  lessonProgress.className = "lesson-progress";
+  lessonProgress.setAttribute("role", "status");
+  lessonProgress.setAttribute("aria-label", "Lesson progress");
+  root.prepend(lessonProgress);
   function render(focusModuleId?: string, refresh = false) {
     let retained: HTMLElement | null = null;
     syncStreams();
-    if (passageInteractionActive()) {
+    const ready = [...submissions].filter(([moduleId, submitted]) => !pending.has(moduleId)
+      && modules.find(m => m.id === moduleId)?.attempts.some(a => a.id === submitted.attemptId && a.assessment));
+    const editingPassage = passageInteractionActive();
+    if (editingPassage) for (const [moduleId] of ready) submissions.delete(moduleId);
+    if (editingPassage) {
       if (deferredRender === undefined) deferredRender = setTimeout(() => {
         deferredRender = undefined;
         if (root.isConnected) render();
@@ -445,6 +458,8 @@ export function mountModules(
     if (!retained) deferredRender = undefined;
     const active = document.hasFocus() ? document.activeElement : null;
     const scroll = { x: window.scrollX, y: window.scrollY };
+    const lessonScroller = document.scrollingElement;
+    const hostScrollsLesson = lessonScroller && lessonScroller.scrollHeight <= lessonScroller.clientHeight;
     const selection = active instanceof HTMLTextAreaElement ? [active.selectionStart, active.selectionEnd] : undefined;
     const activeCard = active?.closest<HTMLElement>("[data-module-id]");
     const focusPath: number[] = [];
@@ -467,15 +482,20 @@ export function mountModules(
     const answered = questions.filter(
       (question) => question.attempts.length > 0,
     ).length;
-    let progressText =
-      answered + " of " + questions.length + " answered";
+    let progressText = questions.length ? answered + " of " + questions.length + " answered" : "";
     const saving = questions.filter(q => pending.has(q.id)).length;
     const failed = questions.filter(q => failures.has(q.id)).length;
     progressText += [saving && `${saving} saving`, failed && `${failed} not confirmed`].filter(Boolean).map(text => " · " + text).join("");
-    const currentIndex = modules.findIndex(m => !continued.has(m.id) || (submissions.has(m.id) && !m.attempts.at(-1)?.assessment));
+    const currentIndex = modules.findIndex(m => {
+      const submitted = submissions.get(m.id);
+      return !continued.has(m.id) || (submitted && !m.attempts.some(a => a.id === submitted.attemptId && a.assessment));
+    });
     const visible =
       currentIndex < 0 ? modules : modules.slice(0, currentIndex + 1);
+    let questionNumber = 0;
     for (const module of visible) {
+      const reading = module.type === "text" || module.type === "visualizer";
+      if (!reading) questionNumber++;
       if (retained?.querySelector("[data-module-id]")?.getAttribute("data-module-id") === module.id) {
         contents.append(document.createComment("Retain the active passage"));
         continue;
@@ -485,7 +505,6 @@ export function mountModules(
       card.tabIndex = -1;
       const heading = document.createElement("h2");
       const prompt = document.createElement("span");
-      const reading = module.type === "text" || module.type === "visualizer";
       prompt.textContent = module.type === "text" ? "Text" : module.type === "visualizer" ? module.content.title : module.content.prompt;
       heading.append(prompt);
       heading.setAttribute("aria-label", prompt.textContent);
@@ -500,9 +519,9 @@ export function mountModules(
       panel.append(header, card);
       contents.append(panel);
       if (!reading) {
-        const progress = document.createElement("small");
-        progress.textContent = progressText;
-        header.append(progress);
+        const label = document.createElement("small");
+        label.textContent = "Question " + questionNumber;
+        header.append(label);
         heading.className = "question-prompt";
         card.append(heading);
         passage(prompt, module.id, "prompt");
@@ -785,35 +804,45 @@ export function mountModules(
       }
       citationPassage.after(citations(app, module.knowledgeSourceRefs, evidencePreviews.get(module.id), evidenceUrls.get(module.id)));
     }
+    for (const child of Array.from(root.childNodes)) if (child !== retained && child !== lessonProgress) child.remove();
+    if (lessonProgress.textContent !== progressText) lessonProgress.textContent = progressText;
     if (retained) {
       // Never detach the passage holding a selection or the open note composer.
-      for (const child of Array.from(root.children)) if (child !== retained) child.remove();
       let before = true;
       for (const child of Array.from(contents.childNodes)) {
         if (child.nodeType === Node.COMMENT_NODE) before = false;
         else root.insertBefore(child, before ? retained : null);
       }
-    } else root.replaceChildren(contents);
+    } else root.append(contents);
     updateDiagramControls();
     focusTarget?.focus();
     if (!focusModuleId && active instanceof HTMLElement && active.isConnected) {
       active.focus({ preventScroll: true });
       if (active instanceof HTMLTextAreaElement && selection) active.setSelectionRange(selection[0], selection[1]);
-      window.scrollTo(scroll.x, scroll.y);
+      if (window.scrollX !== scroll.x || window.scrollY !== scroll.y) window.scrollTo(scroll.x, scroll.y);
     } else if (!focusModuleId && activeCard) {
       let target: Element | undefined | null = root.querySelector('[data-module-id="' + activeCard.dataset.moduleId + '"]');
       for (const index of focusPath) target = target?.children[index];
       if (target instanceof HTMLElement && target.tagName === active?.tagName && target.textContent === active.textContent) target.focus({ preventScroll: true });
     }
-    for (const [moduleId, submitted] of submissions) {
-      const attempt = modules.find(m => m.id === moduleId)?.attempts.at(-1);
-      if (pending.has(moduleId) || !attempt?.assessment) continue;
+    for (const [moduleId, submitted] of ready) {
       submissions.delete(moduleId);
-      const focusedModule = document.activeElement?.closest<HTMLElement>("[data-module-id]")?.dataset.moduleId;
-      if ((!focusedModule || focusedModule === moduleId) && navigation === submitted.navigation && Math.abs(scrollY - submitted.scroll) < 2 && !document.hidden && !passageInteractionActive()) {
-        const heading = root.querySelector<HTMLElement>('[data-assessment-id="' + CSS.escape(attempt.id) + '"]');
-        if (heading) focusAssessment(heading);
-      }
+      const focusedModule = activeCard?.dataset.moduleId;
+      const viewport = visibleViewport();
+      if (editingPassage || active?.matches("textarea:enabled, [contenteditable=true]")
+        || (focusedModule && focusedModule !== moduleId) || document.hidden || navigation !== submitted.navigation
+        || Math.abs(scroll.y - submitted.scroll) >= 2 || Math.abs(viewport.top - submitted.viewport.top) >= 2
+        || (innerHeight === submitted.height && Math.abs(viewport.bottom - submitted.viewport.bottom) >= 2)
+        || viewport.bottom <= viewport.top) continue;
+      const heading = root.querySelector<HTMLElement>('[data-assessment-id="' + CSS.escape(submitted.attemptId) + '"]');
+      const feedback = heading?.parentElement;
+      if (!heading || !feedback) continue;
+      const behavior = matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
+      heading.focus({ preventScroll: true });
+      // With a content-sized frame, scrolling belongs to the enclosing host.
+      if (hostScrollsLesson && (viewport.top > 0 || viewport.bottom < innerHeight))
+        feedback.scrollIntoView({ block: "start", inline: "nearest", behavior });
+      else window.scrollBy({ top: feedback.getBoundingClientRect().top - viewport.top, behavior });
     }
   }
   async function refreshSession() {
@@ -834,7 +863,7 @@ export function mountModules(
     } catch { /* Reconnect on the next refresh. */ }
     finally { if (root.isConnected && sessionId) setTimeout(refreshSession, 6000); }
   }
-  const focusAssessment = updatePointers(root, () => ({ modules, notes }), async destination => {
+  const visibleViewport = updatePointers(root, () => ({ modules, notes }), async destination => {
     if (!widgetKey) throw Error("Widget unavailable.");
     if (destination.noteId) {
       const response = await app.callServerTool({ name: "save_note", arguments: { noteId: destination.noteId, observedReplyId: destination.id, widgetKey } });

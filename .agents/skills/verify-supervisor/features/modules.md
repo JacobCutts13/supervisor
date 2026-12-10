@@ -44,7 +44,7 @@ The gate now compares against independently captured `scripts/fixtures/support-c
 
 ## Issue 34 interaction acceptance
 
-Choices show their grade, correct answer and rationale until the learner selects Continue. Text and visualizer modules also have a right-aligned Continue. Written submissions advance after acknowledgement and show a compact pending status. Failed progress saves expose Retry saving progress without resubmitting the answer. Resume reconciles saved grades without replaying focus, animation or host messaging. Only the Practice header shows answered progress.
+Choices show their grade, correct answer and rationale until the learner selects Continue. Text and visualizer modules also have a right-aligned Continue. Written submissions show a compact pending status while awaiting feedback. Failed progress saves expose Retry saving progress without resubmitting the answer. Resume reconciles saved grades without replaying focus, animation or host messaging.
 
 `module-interactions.test.mjs` exercises the production bundle through AppBridge at 360/640 in both themes: every note field, raw Markdown anchors with visible quotes, unchanged section geometry, viewport clamping, Undo, overlapping unread acknowledgements, copy and draft protection. It exercises delayed saves and keyboard progression. `pilot-local.test.mjs` covers real MCP lost responses, fresh sessions and final host handoff; PostgreSQL runs must have zero skips. Citation excerpts scroll within a bounded explicit-activation popover.
 
@@ -56,7 +56,7 @@ Choice rows submit on click, Enter or Space; there are no radio circles or separ
 
 Run `node --test scripts/answer-latency.test.mjs` for gated persistence, rapid answers and lost-response retry behavior. The server idempotency and same-ID replay case lives in `scripts/pilot-local.test.mjs`. Run `node scripts/benchmark-interactions.mjs` separately from tests/builds for the synthetic AppBridge timing report. Actual Claude-host latency is unmeasured by this harness.
 
-Each question module displays its prompt as a heading and shows progress across all questions in the batch. The diagram’s top-right arrow button toggles fullscreen when the host supports it. The pencil beside a learner note opens the editor. Run `scripts/lesson-scroll.test.mjs` with Node’s test runner to check card spacing and track both iframe and host scroll through Continue, note edits and save acknowledgements.
+Lesson progress appears once and updates when answers are saved or modules are appended. Each question displays its prompt as a heading and carries a numbered label. Text and visualizer modules are skipped when numbering questions. The diagram’s top-right arrow button toggles fullscreen when the host supports it. The pencil beside a learner note opens the editor. Run `scripts/lesson-scroll.test.mjs` with Node’s test runner to check numbering, card spacing, and both iframe and host scroll through Continue, note edits and save acknowledgements.
 
 Text module Continue reveals immediately, with no tool round trip on the reveal path. Completion acknowledgements update status in place and never apply response notes or module snapshots. Failed writes hold later writes until retry; final chat generation waits for the ordered saves. `summary-latency.test.mjs` covers gated responses, rapid text module/question/text module sequences, failed/lost saves, retry and host result delivery.
 
@@ -66,7 +66,7 @@ Text module Continue reveals immediately, with no tool round trip on the reveal 
 
 ## Written answers (draft acceptance)
 
-`freeText` uses the shared multiline composer. Enter inserts a newline; modifier Enter submits. The answer is retained optimistically with a stable attempt ID; failed writes retry the same attempt. The host marks it with `mark_attempt`; a scoped SSE channel delivers durable marking to the original card. Continue is available after the answer is saved. Historical assisted attempts and their note anchors remain readable.
+`freeText` uses the shared multiline composer. Enter inserts a newline. Modifier Enter submits. The answer is retained optimistically with a stable attempt ID, and failed writes retry the same attempt. The host marks it with `mark_attempt`, and durable marking reaches the original card. New feedback scrolls to the top of the visible lesson as far as scrolling allows, focuses the feedback heading and reveals the next preloaded module below. Reduced motion makes the alignment immediate. If the learner has moved away or is editing a note or answer, feedback arrives at their current position. Historical assisted attempts and their note anchors remain readable.
 
 Run `node --test scripts/free-text.test.mjs scripts/free-text-ui.test.mjs scripts/attempt-events.test.mjs`. These prove persistence, transport and widget behavior with host fixtures, not actual Claude assessment. Follow the pending native acceptance and limitations in `docs/free-text-verification.md` before claiming production support. No `show_module` or module-read progression is involved.
 
@@ -74,7 +74,7 @@ Run `node --test scripts/free-text.test.mjs scripts/free-text-ui.test.mjs script
 
 Practice counts both question types once; follow-up attempts do not increase the denominator. Qualifiers distinguish saving, unconfirmed, and awaiting feedback. Mixed sets must not display a multiple-choice-only completion score. Authored prompt paragraphs remain distinct without editing raw offsets. Submitted answers retain their exact text in the disabled composer. The assessment appears beneath the answer. Submitting automatically requests marking after save confirmation; module provenance appears once beside the prompt.
 
-`free-text-ui.test.mjs` additionally covers all four assessment outcomes at 360/640 light/dark, saved notes on written answer/feedback/follow-up and prompt raw offsets, stable geometry after highlight saves, and same-attempt failure retry. `docs/practice-ui-audit.md` records live reference provenance and native-host limitations.
+`free-text-ui.test.mjs` additionally covers all four assessment outcomes at 360/640 light/dark, saved notes on written answer/feedback/follow-up and prompt raw offsets, stable geometry after highlight saves, and same-attempt failure retry. Delayed marking exercises long feedback, the final question, reduced motion, duplicate delivery, and both a clipped scrolling iframe and a content-sized iframe with host scrolling. `docs/practice-ui-audit.md` records live reference provenance and native-host limitations.
 
 ## Visualizer
 

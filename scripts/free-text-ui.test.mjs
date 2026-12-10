@@ -81,6 +81,7 @@ for (const width of [360,640]) for (const theme of ['light','dark']) test(`writt
  await frame.getByText('2 of 2 answered',{exact:true}).waitFor();
  assert.equal(await frame.getByText(/Set complete/).count(),0);
  for(const label of ['Correct','Partially correct','Incorrect','Not yet assessable']) await frame.getByRole('region',{name:label,exact:true}).waitFor();
+ assert.equal(await frame.locator('[data-assessment-id]:focus').count(),0,'reopened feedback does not take focus');
  assert.equal(await frame.getByRole('button',{name:'Source 1',exact:true}).count(),1,'module provenance is not falsely repeated on learner answers');
  const paragraphs=frame.locator('.question-prompt .markdown-paragraph');
  assert.equal(await paragraphs.count(),2);const first=await paragraphs.nth(0).boundingBox(),second=await paragraphs.nth(1).boundingBox();assert.ok(second.y>=first.y+first.height+12);
@@ -259,10 +260,12 @@ test('a delayed successful save leaves the learner at the module they moved to',
  assert.equal(calls.length,1);
 });
 
-for (const activation of ['Control+Enter','Meta+Enter','click']) test('marked written submission focuses the visible assessment heading once with '+activation, async t => {
+for (const activation of ['Control+Enter','Meta+Enter','click','host scroll']) test('delayed feedback aligns in a clipped lesson and focuses once with '+activation, async t => {
  const browser = await chromium.launch();
  t.after(() => browser.close());
- const page = await browser.newPage({viewport:{width:360,height:600}});
+ const hostScroll = activation === 'host scroll';
+ const reducedMotion = activation === 'Meta+Enter' || hostScroll ? 'reduce' : 'no-preference';
+ const page = await browser.newPage({viewport:{width:360,height:600},reducedMotion});
  page.setDefaultTimeout(5000);
  const modules = [
    {id:'reading',type:'text',content:{rawText:'Background. '.repeat(420)}},
@@ -278,26 +281,73 @@ for (const activation of ['Control+Enter','Meta+Enter','click']) test('marked wr
    return {content:[],structuredContent:{modules:[{...modules[1],attempts:[{id:args.attemptId,moduleId:'written',answer:args.answer,choiceIndices:[]}]}]}};
  });
  const input=frame.getByRole('textbox',{name:'Your answer'});
+ const iframe=page.locator('iframe');
+ if (hostScroll) await iframe.evaluate(el=>{el.style.height='8000px';});
+ else await iframe.evaluate(el=>Object.assign(el.style,{position:'fixed',top:'-100px',height:'680px'}));
+ const visibleTop=-(await iframe.boundingBox()).y;
  await input.fill('One answer');
+ if (hostScroll) await input.evaluate(el=>el.scrollIntoView({block:'center'}));
+ // Settle the fixture's host layout before submitting within the clipped viewport.
+ await page.waitForTimeout(300);
  await input.evaluate(el=>{
    window.headingVisits=0;
    document.addEventListener('focusin',event=>{if(event.target.matches('[data-assessment-id]')) window.headingVisits++;});
  });
  if(activation==='click') await frame.getByRole('button',{name:'Submit answer',exact:true}).click();
- else await input.press(activation);
+ else await input.press(hostScroll?'Control+Enter':activation);
  await requested.promise;
  assert.equal(await frame.locator('[data-module-id=next]').count(),0);
  saved.resolve();
  await frame.getByRole('button',{name:'Awaiting feedback'}).waitFor();
  assert.equal(await frame.locator('[data-module-id=next]').count(),0);
- await input.evaluate((_,id)=>window.mark({attempts:[{moduleId:'written',id,answer:'One answer',assessment:{outcome:'correct',feedback:'An explanation. '.repeat(60)}}]}),attemptId);
- const heading=frame.locator('[data-assessment-id]:focus');
- await heading.waitFor();
- const rect=await heading.boundingBox();
- assert.ok(rect.y>=0 && rect.y+rect.height<=600,JSON.stringify(rect));
- assert.equal(await heading.evaluate(()=>window.headingVisits),1);
- assert.equal(await frame.locator("[data-module-id=next]").count(),activation === "click" ? 0 : 1);
- const body=await heading.locator("..").locator("p").boundingBox();
- assert.ok(body.y + 36 <= 601, JSON.stringify(body));
+ const mark={attempts:[{moduleId:'written',id:attemptId,answer:'One answer',
+   assessment:{outcome:'correct',feedback:'An explanation. '.repeat(activation==='click'?2:170)}}]};
+ const initialScroll=await input.evaluate((_,result)=>{
+   window.positions=[];
+   const record=()=>{window.positions.push(scrollY);requestAnimationFrame(record);};
+   const initial=scrollY;
+   window.mark(result);
+   requestAnimationFrame(record);
+   return initial;
+ },mark);
+ const feedback=frame.getByRole('region',{name:'Correct',exact:true});
+ const heading=feedback.getByRole('heading',{name:'Correct'});
+ if (hostScroll) {
+   assert.ok(Math.abs((await feedback.boundingBox()).y)<=1);
+   assert.equal(await feedback.evaluate(()=>scrollY),0);
+   assert.ok(await heading.evaluate(el=>el===document.activeElement));
+   assert.equal(writes,1);
+   return;
+ }
+ const geometry=await feedback.evaluate(async (el,visibleTop)=>{
+   const scroller=document.scrollingElement;
+   const target=scrollY+el.getBoundingClientRect().top-visibleTop;
+   const max=scroller.scrollHeight-scroller.clientHeight;
+   const expected=Math.min(max,target);
+   const deadline=performance.now()+2000;
+   while (Math.abs(scrollY-expected)>1 && performance.now()<deadline)
+     await new Promise(resolve=>requestAnimationFrame(resolve));
+   const rect=el.getBoundingClientRect();
+   return {y:scrollY,target,max,top:rect.top,height:rect.height,positions:window.positions};
+ },visibleTop);
+ assert.ok(Math.abs(geometry.y-Math.min(geometry.max,geometry.target))<=1,JSON.stringify(geometry));
+ assert.ok(geometry.y>initialScroll,JSON.stringify(geometry));
+ const next=frame.locator('[data-module-id=next]');
+ if(activation==='click') {
+   assert.ok(geometry.target>geometry.max);
+   assert.equal(await next.count(),0);
+ } else {
+   assert.ok(Math.abs(geometry.top-visibleTop)<=1 && geometry.height>600,JSON.stringify(geometry));
+   assert.ok(await next.evaluate(el=>el.closest('article').previousElementSibling.contains(document.activeElement)));
+   assert.equal(geometry.positions.some(y=>y>initialScroll && y<geometry.y),reducedMotion==='no-preference');
+ }
+ assert.ok(await heading.evaluate(el=>el===document.activeElement));
+ const afterReplay=await heading.evaluate((el,result)=>{
+   const before=scrollY;
+   window.mark(result);
+   return {before,after:scrollY,focused:el===document.activeElement,visits:window.headingVisits};
+ },mark);
+ assert.deepEqual(afterReplay,{before:afterReplay.before,after:afterReplay.before,focused:true,visits:1});
+ assert.equal((await iframe.boundingBox()).y,-visibleTop);
  assert.equal(writes,1);
 });
