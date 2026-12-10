@@ -43,6 +43,8 @@ const transfer = {
   answer: "Beam B has the higher frequency. The work function is the same for both beams, so B's greater maximum kinetic energy means its photons carried more energy. Higher photon energy means higher frequency. The equal electron counts report how many electrons are emitted, not their maximum energy.",
 };
 const cases = [
+  { name: "beginner-choice", source: lock, budget: 1, choiceOnly: true, answers: [],
+    expected: "Teach the canal-lock sequence and use the one question for a quick multiple-choice check." },
   { name: "opening", source: photo, budget: 2, openingCheck: true, answers: [openingCheck.answer],
     expected: "Teach the threshold with a diagram and prerequisite recognition. Assess a fresh two-metal comparison in the first written check without revealing either result." },
   { name: "correct", source: photo, budget: 5, expected: "Credit the distinction between photon rate and energy and advance to above-threshold kinetic energy. No remedial question.",
@@ -179,7 +181,9 @@ async function run(runtime, fixture, widget) {
       "Synthetic lesson host: yield when a poll returns no events. The harness will wake you with an actual poll result. Treat its cursor as the latest tool cursor. Do not simulate learner actions. Use module tools, and keep any chat response short.",
     ].join("\n\n") };
     const request = openingRequest + " using only " + fixture.source.title + " (saved plain text, ID " + knowledgeSourceId + "). Hard maximum of " + fixture.budget + " questions total, including queued questions." +
+      (fixture.choiceOnly ? " I am new to the topic and only want to check which step comes next." : "") +
       (fixture.openingCheck ? " Queue a diagram and a short term-recognition check before this first written check: " + openingCheck.prompt : "") +
+      (fixture.name === "held-out-limit" ? " Please make the one check written so I can practice explaining it." : "") +
       (fixture.worked ? " If I need a transfer check, use this requested final scenario and question: " + transfer.prompt : "");
     let messages = [system, { role: "user", content: request }];
     let sessionId, cursor = 0, stopped = false;
@@ -316,6 +320,17 @@ async function run(runtime, fixture, widget) {
       await turn();
       assert.deepEqual((await get()).modules, opening.modules);
     }
+    if (fixture.choiceOnly) {
+      assert.ok(teachingTypes.has(row.opening[0]), "Expected teaching first");
+      assert.deepEqual(row.opening.slice(1), ["multipleChoice"], "Expected one quick choice check");
+      await advance(opening.modules[0]);
+      await wake();
+      await advance(opening.modules[1]);
+      await wake();
+      const completed = await get();
+      assert.equal(completed.modules.length, 2, "The one-question limit should hold after completion");
+      assert.equal(completed.modules[1].attempts.length, 1, "Expected the choice attempt to be saved");
+    }
     const feedback = [];
     let workedExample;
     for (const [index, answer] of (fixture.answers ?? []).entries()) {
@@ -365,7 +380,7 @@ async function run(runtime, fixture, widget) {
       const appended = after.modules.slice(first).map(module => module.type);
       if (!index && fixture.outcome) {
         if (fixture.next === "section") {
-          assert.ok(teachingTypes.has(appended[0]) && appended.slice(1).some(type => type === "freeText"),
+          assert.ok(teachingTypes.has(appended[0]) && appended.length >= 2 && appended.slice(1).every(type => questionTypes.has(type)),
             "Expected the next section and checks queued together");
         } else {
           assert.deepEqual(appended, ["freeText"], "Expected one immediate written probe");
@@ -402,7 +417,7 @@ async function run(runtime, fixture, widget) {
       await turn();
       assert.deepEqual((await get()).modules, before.modules, "Resume added or changed saved work");
     }
-    if (!fixture.outcome && !fixture.stop) {
+    if (!fixture.outcome && !fixture.stop && !fixture.choiceOnly) {
       assert.ok(teachingTypes.has(row.opening[0]), "Expected teaching first");
       assert.ok(row.opening.slice(1).every(type => questionTypes.has(type)) && row.opening.at(-1) === "freeText",
         "Expected queued checks ending with reasoning");
