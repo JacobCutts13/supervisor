@@ -15,7 +15,7 @@ Install dependencies and use a disposable loopback PostgreSQL database initializ
 )
 ```
 
-The default model is `gpt-5.6-terra`, with reasoning disabled and temperature zero. `STUDY_CASE=opening,misconception` selects cases for faster iteration. Candidate hard-check failures exit nonzero. The JSONL on stdout contains each saved lesson, the tutor's tool calls, event payloads, hard-check failures and case latency. Model output can vary between runs.
+The default model is `gpt-5.6-terra`, with reasoning disabled and temperature zero. `STUDY_CASE=opening,misconception` selects cases for faster iteration. Candidate outcome failures exit nonzero. The JSONL on stdout reports saved lessons, tool calls, event payloads, case latency, `outcomeFailures` and `toolFailures`. Use `STUDY_STRICT=1` to make any rejected tool call fail the run, including recovered calls. Model output can vary between runs.
 
 The runner injects each revision's skill text and sends its MCP-discovered tool schemas to the model. It reads back saved attempts, assessments, ordered modules and widget citation previews. Learner submissions go through the widget's MCP tools. The local PostgreSQL journal supplies deterministic event pages with `waitMs: 0`. The inner loop drives the MCP tools directly and delivers saved events immediately. This evaluates lesson decisions and storage under direct injection. Native skill loading is a separate check.
 
@@ -30,7 +30,7 @@ The runner injects each revision's skill text and sends its MCP-discovered tool 
 | Canal lock and one question | Teach from the saved canal-lock source, ask one written question, save feedback and finish within the cap. |
 | Stop | Leave the existing lesson intact and stop polling. |
 
-Hard checks use the MCP results for saved order, accepted calls, source ownership, citations, grade receipts, budgets and duplicate activity. The rubric reviews whether the diagram explains a relationship and labels it accurately, whether feedback matches the actual answer and preserves the next question, and whether transfer requires fresh reasoning.
+Hard outcome checks use MCP results for saved order, source ownership, citations, grade receipts, budgets and duplicate activity. Every rejected tool call is reported. The benchmark recognizes repairs observed in transcripts for rejected citations, missing written criteria and invalid diagram markup. Recovery requires a later successful call with the same session, completion key and activities, with changes limited to citations or the specific rejected criteria or markup field. Unrecovered errors fail the outcome checks. The rubric reviews whether the diagram explains a relationship and labels it accurately, whether feedback matches the actual answer and preserves the next question, and whether transfer requires fresh reasoning.
 
 ## What changed during evaluation
 
@@ -40,9 +40,9 @@ Early model runs started with diagnostic questions, invented PDF anchors for pla
 
 The section structure draws on [Seneca's explanation of Core Content](https://help.senecalearning.com/en/articles/17339900-what-is-core-content). The [earlier adaptive-practice notes](../ADAPTIVE-PRACTICE.md) record the placement-first pilot.
 
-## Final paired run
+## First draft paired run
 
-Six cases per revision completed in 60.2 seconds elapsed. There were 4 baseline and 2 candidate cases with hard-check failures. Case latency includes model turns and local MCP work.
+Six cases per revision completed in 60.2 seconds elapsed. The first draft score counted every tool rejection as a hard-check failure. It reported four baseline failures and two candidate failures. The candidate actually reached five of six saved outcomes: one rejection recovered on the same key and the repeated-miss case ended without the worked example. Case latency includes model turns and local MCP work.
 
 | Case | Baseline | Candidate |
 | --- | --- | --- |
@@ -57,6 +57,29 @@ Candidate failure details
 
 - Correct and resume — create_modules: modules[2].knowledgeSourceRefs[0]: The quoted snippet does not occur at the source reference.
 - Repeated misconception — Expected a saved worked example after the repeated miss
+
+## Follow-up changes
+
+Saved session and live mark receipts now include the actual count of written and recognition question cards and the ID of the last saved module. The tutor can reserve a transfer slot and finish an adaptive append before polling. The mark receipt previously directed the tutor to poll immediately, and in a failed run the tutor read the right lesson but declared its three-question limit reached after two written cards. The default text citation is now the saved source ID, which avoids joining nonadjacent sentences into one quote. PDF citations retain page anchors. Recognition checks are scoped to labeling a separate prerequisite, and feedback before a probe should leave the correction to the learner.
+
+The selective cases exercised the changed behavior before the full runs. A recognition question in the earlier wording asked what intensity increases, and its feedback stated both causal steps needed by the written question. The final wording directs recognition toward names. For example, one recognition card asked for the term for the minimum energy needed for emission. Its paired written card asked which of two above-threshold lamps would produce greater maximum kinetic energy. The term recall left the frequency comparison to the learner.
+
+One paired run rejected a probe missing `content.criteria`. The retry saved the same prompt and completion key with criteria filled in, and the transcript preserves both calls. The prior draft's nonadjacent quote rejection also matched its saved repair when replayed through the updated scorer. A different completion key failed the recovery check.
+
+## Follow-up repeatability
+
+Three full pairs used the same six fixtures, including the held-out canal lock. Earlier receipts in these pairs were rescored against the final recovery criteria using the recorded calls and saved outcomes. Strict successes require both a successful outcome and zero rejected calls.
+
+| Paired run | Wall time | Baseline outcomes · strict · rejections/recoveries | Candidate outcomes · strict · rejections/recoveries |
+| --- | --- | --- | --- |
+| 1 | 68.5 s | 1/6 · 1/6 · 3 / 1 | 6/6 · 5/6 · 1 / 1 |
+| 2 | 61.5 s | 3/6 · 3/6 · 0 / 0 | 6/6 · 6/6 · 0 / 0 |
+| 3 | 78.8 s | 2/6 · 2/6 · 1 / 0 | 5/6 · 4/6 · 3 / 2 |
+| Total | 208.9 s | 6/18 · 6/18 · 4 / 1 | 17/18 · 15/18 · 4 / 3 |
+
+The candidate saved the worked example and transfer question within the three-question cap in all three runs. The transfer grades were partial, correct and incorrect. The third prompt changed the scenario, but stated which beam emitted electrons before asking the learner to identify it. The fixed learner answer addressed a different scenario in that run. Earlier recognition questions sometimes revealed the next prediction. In the full follow-up runs, recognition generally asked for a label such as “work function.” Some first-miss feedback still revealed the photon-energy relationship before the probe.
+
+The held-out case saved one marked written question in every candidate run. The third run first submitted two sibling SVGs, then recovered with one SVG. It later restarted polling from zero in the active session. That cursor error is the remaining hard outcome failure. No candidate citation was rejected in the three full follow-up runs.
 
 ## Transcript review
 

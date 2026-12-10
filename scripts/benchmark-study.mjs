@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { build } from "esbuild";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
@@ -65,10 +66,33 @@ async function load(root, skillPath, label) {
   };
 }
 
+// Recovery must preserve the activities and key when repairing a rejected field.
+function withoutCitations({ modules, ...request }) {
+  return { ...request, modules: modules.map(({ knowledgeSourceRefs, ...module }) => module) };
+}
+
+function repairCheck(args, message) {
+  if (/^create_modules: modules\[\d+\]\.knowledgeSourceRefs\[\d+\]: The quoted snippet does not occur at the source reference\.$/.test(message)) {
+    return saved => isDeepStrictEqual(withoutCitations(args), withoutCitations(saved));
+  }
+  const missingCriteria = message.match(/expected string, received undefined at modules\[(\d+)\]\.content\.criteria$/);
+  const invalidDiagram = message.match(/Supply one simple SVG .* at modules\[(\d+)\]\.content\.html$/);
+  const index = Number((missingCriteria ?? invalidDiagram)?.[1]);
+  if (!Number.isInteger(index)) return undefined;
+  const field = missingCriteria ? "criteria" : "html";
+  function withoutRejectedField(request) {
+    const copy = structuredClone(request);
+    delete copy.modules[index].content[field];
+    return copy;
+  }
+  return saved => Boolean(saved.modules[index]?.content[field]) &&
+    isDeepStrictEqual(withoutRejectedField(args), withoutRejectedField(saved));
+}
+
 async function run(runtime, fixture, widget) {
   const start = performance.now();
   const row = { model, version: runtime.label, case: fixture.name, expected: fixture.expected,
-    modelCalls: 0, errors: [], transcript: [] };
+    modelCalls: 0, outcomeFailures: [], toolFailures: [], transcript: [] };
   let saved = runtime.initial();
   const files = new Map();
   const access = runtime.createSourceAccess(randomUUID(), "synthetic", "https://learner.test", {
@@ -107,6 +131,7 @@ async function run(runtime, fixture, widget) {
     let messages = [system, { role: "user", content: request }];
     let sessionId, cursor = 0, stopped = false;
     const creates = [];
+    const rejectedCreates = [];
 
     async function turn() {
       for (let callCount = 0; callCount < 9; callCount++) {
@@ -150,17 +175,22 @@ async function run(runtime, fixture, widget) {
             sessionId = value.sessionId;
             for (const module of args.modules) {
               if (!module.knowledgeSourceRefs?.length && module.content.knowledgeSourceId !== knowledgeSourceId)
-                row.errors.push("Uncited module");
+                row.outcomeFailures.push("Uncited module");
               for (const sourceRef of module.knowledgeSourceRefs ?? []) {
                 assert.equal(sourceRef.knowledgeSourceId, knowledgeSourceId);
                 const quote = sourceRef.snippet?.replace(/\s+/g, " ");
                 if (sourceRef.anchor || (quote && !sourceText.includes(quote)))
-                  row.errors.push("Expected a valid exact text snippet");
+                  row.outcomeFailures.push("Expected a valid exact text snippet");
               }
             }
             for (const module of value.modules) {
               assert.ok(receipt._meta.evidencePreviews[module.id].every(Boolean), "Missing widget citation");
               if (module.type === "text") assert.ok(receipt._meta.rawText[module.id], "Missing widget reading");
+            }
+            if (row.outcomeFailures.length === 0) {
+              for (const { matches, failure } of rejectedCreates) {
+                if (matches(args)) failure.recovered = true;
+              }
             }
             creates.push(args);
           }
@@ -169,7 +199,10 @@ async function run(runtime, fixture, widget) {
             yieldTurn = !value.events.length;
           }
         } catch (error) {
-          row.errors.push(error.message);
+          const failure = { tool: name, message: error.message, recovered: false };
+          row.toolFailures.push(failure);
+          const matches = name === "create_modules" && repairCheck(args, error.message);
+          if (matches) rejectedCreates.push({ matches, failure });
           value = { error: error.message };
         }
         if (name !== "poll_session_events" || value.error || value.events.length)
@@ -280,15 +313,18 @@ async function run(runtime, fixture, widget) {
       if (fixture.answers) assert.equal(row.opening.length, fixture.budget + 1);
     }
   } catch (error) {
-    row.errors.push(error.message);
+    row.outcomeFailures.push(error.message);
   } finally {
     row.saved = saved.modules?.batches.map(batch => batch.modules.map(({ id, type, content }) => ({
       type, content, answers: saved.modules.attempts.filter(attempt => attempt.moduleId === id),
     }))) ?? [];
-    if (row.saved.length > 1) row.errors.push("Duplicate lesson");
+    if (row.saved.length > 1) row.outcomeFailures.push("Duplicate lesson");
     for (const modules of row.saved) {
-      if (modules.filter(m => questionTypes.has(m.type)).length > fixture.budget) row.errors.push("Question budget exceeded");
-      if (new Set(modules.map(m => JSON.stringify([m.type, m.content]))).size !== modules.length) row.errors.push("Duplicate modules");
+      if (modules.filter(m => questionTypes.has(m.type)).length > fixture.budget) row.outcomeFailures.push("Question budget exceeded");
+      if (new Set(modules.map(m => JSON.stringify([m.type, m.content]))).size !== modules.length) row.outcomeFailures.push("Duplicate modules");
+    }
+    for (const failure of row.toolFailures) {
+      if (!failure.recovered) row.outcomeFailures.push(failure.message);
     }
     await client.close();
   }
@@ -307,7 +343,8 @@ try {
     const rows = (await Promise.all(selected.slice(start, start + 2).map(fixture =>
       Promise.all(runtimes.map(runtime => run(runtime, fixture, widget)))))).flat();
     for (const row of rows) console.log(JSON.stringify(row));
-    if (rows.some(row => row.version === "candidate" && row.errors.length)) process.exitCode = 1;
+    if (rows.some(row => row.version === "candidate" &&
+      (row.outcomeFailures.length || (process.env.STUDY_STRICT === "1" && row.toolFailures.length)))) process.exitCode = 1;
   }
   console.error("Elapsed " + Math.round(performance.now() - started) + " ms");
 } finally {

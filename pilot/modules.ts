@@ -239,6 +239,13 @@ function snapshotVersion(etag: string, notes: Awaited<ReturnType<typeof loadNote
   return createHash("sha256").update(etag).update(JSON.stringify(notes)).digest("hex");
 }
 
+function studyProgress(batch: ModuleBatch) {
+  return {
+    questionCount: batch.modules.filter(module => module.type === "freeText" || module.type === "multipleChoice").length,
+    lastModuleId: batch.modules.at(-1)?.id,
+  };
+}
+
 export function registerModuleTools(
   server: McpServer,
   store: Store,
@@ -248,7 +255,7 @@ export function registerModuleTools(
   const meta = { ui: { resourceUri } };
   async function show(batch: ModuleBatch, session: Session, pages = access?.readPages, notes?: Awaited<ReturnType<typeof loadNotes>>) {
     const response = await result(batch.modules, session, access, pages, notes);
-    const snapshot = { ...response.structuredContent, sessionId: batch.sessionId, instructions: access?.userId && process.env.DATABASE_URL ? pollingInstructions + " " + continuationInstructions : "Session saved. Live tutor polling requires PostgreSQL." };
+    const snapshot = { ...response.structuredContent, sessionId: batch.sessionId, ...studyProgress(batch), instructions: access?.userId && process.env.DATABASE_URL ? pollingInstructions + " " + continuationInstructions : "Session saved. Live tutor polling requires PostgreSQL." };
     return { ...response, _meta: { ...response._meta, polling: Boolean(access?.userId && process.env.DATABASE_URL) }, structuredContent: snapshot, content: [{ type: "text" as const, text: JSON.stringify(snapshot) }] };
   }
   registerAppTool(server, "show_session", {
@@ -311,8 +318,8 @@ export function registerModuleTools(
       async function receipt(saved: Session) {
         const response = await result([module!], saved, access);
         if (!batch.sessionId || !access?.userId || !process.env.DATABASE_URL) return response;
-        const snapshot = { ...response.structuredContent, sessionId: batch.sessionId,
-          instructions: "Mark saved. Resume poll_session_events for this session at your last cursor now. Mark new written attempts and reply to notes without asking the learner to send a chat message. Follow the poll_session_events retry, idle and cancellation instructions." };
+        const snapshot = { ...response.structuredContent, sessionId: batch.sessionId, ...studyProgress(batch),
+          instructions: "Mark saved. questionCount counts all saved question cards, including queued ones. If this was the last module and calls for a follow-up within the agreed limit, append it before polling. Resume poll_session_events at your last cursor once the current event is handled." };
         return { ...response, structuredContent: snapshot, content: [{type: "text" as const, text: JSON.stringify(snapshot)}] };
       }
       if (attempt.assessment) {

@@ -990,11 +990,14 @@ test("a completed section queues its next reading and checks in one replay-safe 
   const saved = await call("create_modules", next);
   assert.deepEqual(saved.modules.map(m => m.type), ["freeText", "text", "multipleChoice", "freeText"]);
   assert.deepEqual(saved.continuedModuleIds, [first.id]);
+  assert.equal(saved.questionCount, 3);
+  assert.equal(saved.lastModuleId, saved.modules.at(-1).id);
   const fresh = await connect();
   const replay = await fresh("create_modules", next);
   assert.deepEqual(replay.modules, saved.modules);
   const reopened = await fresh("show_session", { sessionId });
   assert.deepEqual(reopened.modules, saved.modules);
+  assert.equal(reopened.questionCount, 3);
   assert.equal(reopened.modules[0].attempts[0].assessment.outcome, "correct");
   const [, explanation, check] = reopened.modules;
   const choice = { moduleId: check.id, attemptId: randomUUID(), choiceIndices: [0], continue: true, widgetKey };
@@ -1075,7 +1078,9 @@ test("the original session shows feedback and appended work while the learner ty
   assert.equal(await second.count(),0);
   const saved = await call("show_session",{sessionId});
   const attempt = saved.modules[0].attempts[0];
-  await call("mark_attempt",{moduleId:modules[0].id,attemptId:attempt.id,assessment:{outcome:"correct",feedback:"It accelerates inward.",explanation:false}});
+  const mark = await call("mark_attempt",{moduleId:modules[0].id,attemptId:attempt.id,assessment:{outcome:"correct",feedback:"It accelerates inward.",explanation:false}});
+  assert.equal(mark.questionCount, 2);
+  assert.equal(mark.lastModuleId, modules[1].id);
   await frame.getByText("It accelerates inward.",{exact:true}).waitFor();
   await second.fill("unfinished reasoning");
   const before = await second.evaluate(el => {
