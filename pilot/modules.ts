@@ -1,4 +1,4 @@
-import { pollingInstructions } from "./tutoring.js";
+import { continuationInstructions, pollingInstructions } from "./tutoring.js";
 import { referenceSavedText } from "./saved-module.js";
 import { visualizerSteps } from "./visualizer.js";
 import { BlobPreconditionFailedError } from "@vercel/blob";
@@ -52,7 +52,7 @@ const draft = z.discriminatedUnion("type", [
     content: z.object({
       title: text(160),
       description: text(6000),
-      html: z.string().max(32768).describe('A single SVG or self-contained <figure> with 1–24 <svg viewBox="0 0 200 100"> steps. Use only g, title, desc, text, circle, line and rect inside SVG. Use numeric geometry and hex or currentColor paints. For a short causal loop, default to one SVG unless the learner asks for an interactive or step-by-step diagram. Use short, source-specific labels, e.g. <svg viewBox="0 0 340 90"><text x="8" y="25">A → B → C</text><text x="8" y="60">C → D → back to A</text></svg>. Keep each row within the viewBox. Omit text-anchor, style, transforms, paths, markers and defs. Multiple SVGs enable a step slider.').refine(value => {
+      html: z.string().max(32768).describe('A single SVG or self-contained <figure> with 1–24 <svg viewBox="0 0 200 100"> steps. Use only g, title, desc, text, circle, line and rect inside SVG. Use numeric geometry and hex or currentColor paints. For a short causal loop, default to one SVG unless the learner asks for an interactive or step-by-step diagram. Use short, source-specific labels, e.g. <svg viewBox="0 0 340 90"><text x="8" y="25">A → B → C</text><text x="8" y="60">C → D → back to A</text></svg>. Use a tight viewBox with padding and short labels that fit at phone width. Put prose in description. For quantitative comparisons, use a shared scale or label values directly. Omit text-anchor, style, transforms, paths, markers and defs. Multiple SVGs enable a step slider.').refine(value => {
         try { visualizerSteps(value); return true; } catch { return false; }
       }, "Supply one simple SVG or a figure of up to 24 SVG steps within 32 KiB; use numeric geometry and inline hex paints."),
     }),
@@ -239,6 +239,13 @@ function snapshotVersion(etag: string, notes: Awaited<ReturnType<typeof loadNote
   return createHash("sha256").update(etag).update(JSON.stringify(notes)).digest("hex");
 }
 
+function studyProgress(batch: ModuleBatch) {
+  return {
+    questionCount: batch.modules.filter(module => module.type === "freeText" || module.type === "multipleChoice").length,
+    lastModuleId: batch.modules.at(-1)?.id,
+  };
+}
+
 export function registerModuleTools(
   server: McpServer,
   store: Store,
@@ -248,7 +255,7 @@ export function registerModuleTools(
   const meta = { ui: { resourceUri } };
   async function show(batch: ModuleBatch, session: Session, pages = access?.readPages, notes?: Awaited<ReturnType<typeof loadNotes>>) {
     const response = await result(batch.modules, session, access, pages, notes);
-    const snapshot = { ...response.structuredContent, sessionId: batch.sessionId, instructions: access?.userId && process.env.DATABASE_URL ? pollingInstructions : "Session saved. Live tutor polling requires PostgreSQL." };
+    const snapshot = { ...response.structuredContent, sessionId: batch.sessionId, ...studyProgress(batch), instructions: access?.userId && process.env.DATABASE_URL ? pollingInstructions + " " + continuationInstructions : "Session saved. Live tutor polling requires PostgreSQL." };
     return { ...response, _meta: { ...response._meta, polling: Boolean(access?.userId && process.env.DATABASE_URL) }, structuredContent: snapshot, content: [{ type: "text" as const, text: JSON.stringify(snapshot) }] };
   }
   registerAppTool(server, "show_session", {
@@ -273,7 +280,7 @@ export function registerModuleTools(
     return { ...response, _meta: { ...response._meta, version: current } };
   });
   registerAppTool(server, "poll_session_events", {
-    annotations: { title: "Poll session events", readOnlyHint: true, openWorldHint: false }, _meta: { ui: { visibility: ["model"] } }, description: pollingInstructions, inputSchema: { sessionId: z.uuid(), cursor: z.number().int().nonnegative().default(0), waitMs: z.number().int().min(0).max(30000).default(30000) },
+    annotations: { title: "Poll session events", readOnlyHint: true, openWorldHint: false }, _meta: { ui: { visibility: ["model"] } }, description: pollingInstructions + " " + continuationInstructions, inputSchema: { sessionId: z.uuid(), cursor: z.number().int().nonnegative().default(0), waitMs: z.number().int().min(0).max(30000).default(30000) },
   }, async ({ sessionId, cursor, waitMs }, { signal }) => {
     const userId = access?.userId;
     if (!userId) throw Error("Session unavailable.");
@@ -311,8 +318,8 @@ export function registerModuleTools(
       async function receipt(saved: Session) {
         const response = await result([module!], saved, access);
         if (!batch.sessionId || !access?.userId || !process.env.DATABASE_URL) return response;
-        const snapshot = { ...response.structuredContent, sessionId: batch.sessionId,
-          instructions: "Mark saved. Resume poll_session_events for this session at your last cursor now. Mark new written attempts and reply to notes without asking the learner to send a chat message. Follow the poll_session_events retry, idle and cancellation instructions." };
+        const snapshot = { ...response.structuredContent, sessionId: batch.sessionId, ...studyProgress(batch),
+          instructions: "Mark saved. questionCount counts all saved question cards, including queued ones. If this was the last module and calls for a follow-up within the agreed limit, append it before polling. Resume poll_session_events at your last cursor once the current event is handled." };
         return { ...response, structuredContent: snapshot, content: [{type: "text" as const, text: JSON.stringify(snapshot)}] };
       }
       if (attempt.assessment) {
@@ -346,7 +353,7 @@ export function registerModuleTools(
         destructiveHint: true,
       },
       description:
-        "Saves and displays 1–12 text, visualizer, multipleChoice or freeText modules in the supplied order. Use text for material to read and annotate. Supply rawText for inline prose or knowledgeSourceId for a whole saved source. When asked to open a chapter, supply its inclusive physical PDF anchor in content. When asked to teach, read the chapter and create the requested teaching activity. Other module types require source references. Put scenario context and the actual question in separate prompt paragraphs. Do not embed diagnostic counters or progress labels in the prompt; the widget shows progress. For a learner-requested addition use the existing sessionId and a fresh requestId. Reuse the same arguments on retry. After success quietly poll_session_events. Omit skill tables, lesson recaps and repeated questions unless the user asks for them. If the call fails or Supervisor is unreachable, briefly report that creation is unconfirmed.",
+        "Saves and displays 1–12 text, visualizer, multipleChoice or freeText modules in the supplied order. Use text for material to read and annotate. Supply rawText for inline prose or knowledgeSourceId for a whole saved source. When asked to open a chapter, supply its inclusive physical PDF anchor in content. When asked to teach, read the chapter and create the requested teaching activity. Other module types require source references. Put scenario context and the actual question in separate prompt paragraphs. Do not embed diagnostic counters or progress labels in the prompt; the widget shows progress. For a written probe, append only one freeText draft with content.prompt, content.criteria and knowledgeSourceRefs. At a later study boundary, queue one text or visualizer followed by one or two checks. Use multipleChoice for simpler checks. Use freeText for harder reasoning, after the multipleChoice check when both are used. Use the sessionId and completed moduleId as requestId. A grouped section requires the last module and its predecessors to be complete. For a separate learner-requested addition use the existing sessionId and a fresh requestId. Reuse the same arguments on retry. After success quietly poll_session_events. Omit skill tables, lesson recaps and repeated questions unless the user asks for them. If the call fails or Supervisor is unreachable, briefly report that creation is unconfirmed.",
       inputSchema: { sessionId: z.uuid().optional(), requestId: z.uuid().optional(), independent: z.boolean().optional(), modules: z.array(draft).min(1).max(12) },
       _meta: meta,
     },
@@ -360,6 +367,27 @@ export function registerModuleTools(
         if (sessionId && !target) throw Error("Session unavailable.");
         const existing = (target ? [target] : library.batches).find(b =>
           b.requests?.[key] || (!sessionId && !requestId && b.fingerprint === fingerprint));
+        const completed = target?.modules.find(module => module.id === requestId);
+        if (target && completed) {
+          const grouped = modules.length > 1;
+          if (grouped && !(
+            modules.length <= 3 &&
+            (modules[0].type === "text" || modules[0].type === "visualizer") &&
+            (modules.at(-1)?.type === "freeText" || modules.at(-1)?.type === "multipleChoice") &&
+            (modules.length === 2 || modules[1].type === "multipleChoice")
+          )) throw Error("Append one module or one teaching module followed by one or two checks, with multipleChoice first if there are two.");
+          if (existing) return { existing, target };
+          if (grouped) {
+            if (completed !== target.modules.at(-1)) throw Error("Queue a section after the last module.");
+            // A legacy reveal position inferred from the latest answer does not prove predecessors were completed.
+            const finished = new Set(continuedModules({ ...target, continuedModuleIds: target.continuedModuleIds ?? [] }, library.attempts));
+            if (target.modules.slice(0, -1).some(module => !finished.has(module.id)))
+              throw Error("Complete the previous modules before queuing a section.");
+          }
+          if (!continuedModules(target, library.attempts).includes(completed.id) &&
+              !library.attempts.some(attempt => attempt.moduleId === completed.id))
+            throw Error("The learner has not completed this module.");
+        }
         if (existing?.requests?.[key] && existing.requests[key] !== fingerprint) throw Error("Request ID already used with different modules.");
         if (!existing && target && requestId && library.attempts.some(attempt =>
           attempt.appendRequestId === requestId && target.modules.some(module => module.id === attempt.moduleId))) {

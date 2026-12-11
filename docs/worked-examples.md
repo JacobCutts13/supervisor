@@ -1,5 +1,7 @@
 # Worked examples with existing modules
 
+This document records the original worked-example and missing-step design. In the [study skill](../skills/study/SKILL.md), the default response to a repeated miss queues a worked example and a fresh transfer question.
+
 Schema choice: compose `text` + `freeText` (optionally `multipleChoice` for recognition). No new public type, persistence field, control or progress counter. Numbered steps are ordinary markdown, retaining existing notes and citations. Repeat relevant steps inside the missing-step prompt because previous cards need not remain on screen. Store the answer in written assessment criteria, not visible text module text.
 
 Selection follows diagnosis. Novices can receive explicit modelling; a demonstrated misconception gets an example targeting that misconception after narrower probing. Independent learners can skip directly to transfer. Pre-save the sequence to preserve local Continue, and mark each saved written answer as it arrives. Later batches fade support according to actual evidence.

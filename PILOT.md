@@ -12,6 +12,8 @@ To send an attachment directly from chat, install Supervisor from its published 
 
 The PDF and module workflow is described in [MVP.md](MVP.md). In a fresh chat ask Supervisor for a PDF upload. Use a text-based chapter up to 16 MiB and 800 pages. Upload and evidence links expire after 30 minutes and grant access to whoever holds the link. Return to the same chat after uploading. Claude reads the source and creates a summary, questions, or both. In a later chat ask to show your saved modules and recent answers. If an existing desktop installation only lists the old chapter tools, restart Claude Desktop to refresh discovery.
 
+In a skill-capable host, Supervisor advertises `study` at `skill://study/SKILL.md`. Ask for a lesson from a topic or selected source. The current section opens with a concise reading or diagram and queues the checks that follow. Submitted written reasoning determines whether the tutor continues to the next section or probes a gap.
+
 Run `npm test` for credential-free MCP behavior checks. After building, run `npm run test:mvp` for the deployed PDF, module, and browser flow and `npm run test:pilot` for the tool removal checks and packaged relay. The deployed checks require Chrome and the matching signing key and use synthetic learners.
 
 ## Earlier chapter records

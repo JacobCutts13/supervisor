@@ -5,11 +5,17 @@ import {
   Server,
 } from "@modelcontextprotocol/server";
 import type { Tool, CallToolResult } from "@modelcontextprotocol/server";
+import {
+  SKILLS_EXTENSION_ID,
+  SKILLS_GET_METHOD,
+  SKILLS_LIST_METHOD,
+} from "@modelcontextprotocol/server/ext/skills";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { files, transfer, uploadName, uploadTool } from "./transfer.js";
+import { loadStudySkill, studySkillUri } from "./study-skill.js";
 
 export function modernHandler(
   legacy: McpServer,
@@ -29,12 +35,30 @@ export function modernHandler(
       const server = new Server(
         { name: "Supervisor", title: "Supervisor", version: "0.1.0" },
         {
-          instructions: tutoringInstructions,
+          instructions: tutoringInstructions + " The study skill is available at " + studySkillUri + ".",
           capabilities: {
             tools: {},
             resources: {},
-            extensions: { [files]: { upload: {} } },
+            extensions: { [files]: { upload: {} }, [SKILLS_EXTENSION_ID]: {} },
           },
+        },
+      );
+      server.setRequestHandler(
+        SKILLS_LIST_METHOD,
+        { params: z.object({ cursor: z.string().optional() }) },
+        async ({ cursor }) => {
+          if (cursor !== undefined) throw new ProtocolError(-32602, "Unknown skills cursor");
+          const { skill } = await loadStudySkill();
+          return { skills: [skill], ttlMs: 0, cacheScope: "private" };
+        },
+      );
+      server.setRequestHandler(
+        SKILLS_GET_METHOD,
+        { params: z.object({ uri: z.string() }) },
+        async ({ uri }) => {
+          if (uri !== studySkillUri) throw new ProtocolError(-32602, "Unknown skill");
+          const { skill } = await loadStudySkill();
+          return { skill, ttlMs: 0, cacheScope: "private" };
         },
       );
       server.setRequestHandler("tools/list", async () => {
@@ -79,19 +103,30 @@ export function modernHandler(
           resultType: "complete",
         };
       });
-      server.setRequestHandler("resources/list", async () => ({
-        ...(await (await connect()).listResources()),
-        ttlMs: 0,
-        cacheScope: "private",
-      }));
+      server.setRequestHandler("resources/list", async () => {
+        const listing = await (await connect()).listResources();
+        const { resource } = await loadStudySkill();
+        return {
+          ...listing,
+          resources: [...listing.resources, resource],
+          ttlMs: 0,
+          cacheScope: "private",
+        };
+      });
       server.setRequestHandler("resources/templates/list", async () => ({
         ...(await (await connect()).listResourceTemplates()),
         ttlMs: 0,
         cacheScope: "private",
       }));
-      server.setRequestHandler("resources/read", async ({ params }) =>
-        (await connect()).readResource(params),
-      );
+      server.setRequestHandler("resources/read", async ({ params }) => {
+        if (params.uri === studySkillUri) {
+          const { resource, text } = await loadStudySkill();
+          return { contents: [{ ...resource, text }], ttlMs: 0, cacheScope: "private" };
+        }
+        if (params.uri.startsWith("skill:"))
+          throw new ProtocolError(-32602, "Unknown skill resource");
+        return (await connect()).readResource(params);
+      });
       return server;
     },
     { legacy: "reject", responseMode: "json" },

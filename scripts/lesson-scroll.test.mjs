@@ -130,21 +130,29 @@ for (const width of [360,800]) test('revealed questions have separate cards at '
   const choice = {id:'q',type:'multipleChoice',content:{prompt:'First question',choices:['Yes','No']},
     attempts:[{id:'a',choiceIndices:[0],correctIndices:[0],correct:true,rationale:'First feedback'}],knowledgeSourceRefs:[]};
   const written = {id:'w',type:'freeText',content:{prompt:'Explain your answer'},attempts:[],knowledgeSourceRefs:[]};
-  const frame = await mountActivity(page,await buildWidget(),{}, {content:[], structuredContent:{
-    modules:[modules[0],choice,{...choice,id:'q2',content:{...choice.content,prompt:'Second question'}},written],continuedModuleIds:['diagram','q','q2']}},()=>{throw Error('unexpected write')});
+  const batch = [modules[0],choice,modules[1],{...choice,id:'q2',content:{...choice.content,prompt:'Second question'}}];
+  const result = modules => ({content:[],structuredContent:{modules,continuedModuleIds:['diagram','q','first','q2']}});
+  const frame = await mountActivity(page,await buildWidget(),{},result(batch),()=>{throw Error('unexpected write')});
   const cards = frame.locator('main > article');
+  const progress = frame.getByRole('status',{name:'Lesson progress'});
+  await progress.filter({hasText:'2 of 2 answered'}).waitFor();
+  assert.equal(await frame.getByText('Question 2',{exact:true}).count(),1);
+  await page.evaluate(result=>window.deliverToolResult(result),result([...batch,written]));
   await frame.getByText('Explain your answer').waitFor();
-  assert.equal(await cards.count(),4);
+  assert.equal(await cards.count(),5);
   assert.ok(await cards.first().getByRole('heading',{name:'Earlier diagram',level:2}).isVisible());
+  assert.equal(await progress.textContent(),'2 of 3 answered');
+  assert.equal(await frame.getByText('2 of 3 answered',{exact:true}).count(),1);
+  assert.equal(await cards.nth(2).getByText(/^Question /).count(),0);
   const prompts = ['First question','Second question','Explain your answer'];
   for (let i=0;i<3;i++) {
-    const card = cards.nth(i+1);
+    const card = cards.nth([1,3,4][i]);
     assert.equal(await card.getByRole('heading').count(),1);
     assert.ok(await card.getByRole('heading',{name:prompts[i],exact:true,level:2}).isVisible());
-    assert.equal((await card.locator('header').innerText()).replace(/\s+/g,' ').trim(),'S 2 of 3 answered');
+    assert.ok(await card.getByText('Question '+(i+1),{exact:true}).isVisible());
     assert.equal(await card.getByText('First feedback',{exact:true}).count(),i<2?1:0);
     if (i) {
-      const previous = await cards.nth(i).boundingBox();
+      const previous = await cards.nth([1,3,4][i-1]).boundingBox();
       assert.ok((await card.boundingBox()).y > previous.y + previous.height);
     }
   }

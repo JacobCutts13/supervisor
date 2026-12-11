@@ -328,9 +328,11 @@ test("Continue reveals one module, survives lost replies and host result deliver
   const browser = await chromium.launch();
   t.after(() => browser.close());
   const messages = [];
+  const firstQuestionContinued = Promise.withResolvers();
   let loseContinue = true, loseAnswer = true;
   const forward = async request => {
     const result = await client.callTool(request);
+    if (request.arguments.continue && request.arguments.moduleId === ids[1] && !result.isError) firstQuestionContinued.resolve();
     if (request.arguments.continue && loseContinue) { loseContinue = false; throw Error("Lost saved response"); }
     if (request.arguments.choiceIndices && loseAnswer) { loseAnswer = false; throw Error("Lost saved answer"); }
     return result;
@@ -364,6 +366,7 @@ test("Continue reveals one module, survives lost replies and host result deliver
   assert.equal((await call.snapshot({ moduleId: ids[1] })).modules[0].attempts.length, 1);
   assert.equal(messages.length, 0);
   await frame.getByRole("button", { name: "Continue →", exact: true }).click();
+  await firstQuestionContinued.promise;
   const fresh = await connect();
   const reopened = await open(await fresh.client.snapshot({}));
   await reopened.frame.getByText("Answer: A. Saved feedback.").waitFor();
@@ -949,6 +952,106 @@ test("visualizer stores exact source, replays Continue and validates the whole b
   await assert.rejects(other("answer_question",args),/unavailable/i);
 });
 
+test("a completion adds one targeted question even when a resumed tutor phrases it differently", async t => {
+  const {connect} = await learner(t, {validateRefs: async () => {}, evidenceUrl: () => null});
+  const call = await connect();
+  const ref = {knowledgeSourceId: randomUUID()};
+  const question = prompt => ({type: "freeText", content: {prompt, criteria: "Explain the prediction"}, knowledgeSourceRefs: [ref]});
+  const {sessionId, modules: [first]} = await call("create_modules", {modules: [question("Predict what happens after release.")]});
+  const next = {sessionId, requestId: first.id, modules: [question("At release, what sideways speed does the spanner already have?")]};
+  await assert.rejects(call("create_modules", next), /not completed/);
+  await call("answer_question", {moduleId: first.id, attemptId: randomUUID(), answer: "Behind"});
+  await assert.rejects(call("create_modules", {...next, modules: [...next.modules, ...next.modules]}), /one module/);
+  const saved = await call("create_modules", next);
+  const replay = await (await connect())("create_modules", {...next, modules: [question("What could change its speed?")]});
+  assert.deepEqual(replay.modules.map(m => m.id), saved.modules.map(m => m.id));
+  assert.equal(replay.modules.length, 2);
+  assert.equal(replay.modules[1].content.prompt, next.modules[0].content.prompt);
+});
+
+test("grouped append requires the saved tail and its predecessors to be complete", async t => {
+  const widgetKey = "a".repeat(64);
+  const { connect } = await learner(t, { validateRefs: async () => {}, evidenceUrl: () => null, noteWidgetKey: widgetKey });
+  const call = await connect();
+  const knowledgeSourceRefs = [{ knowledgeSourceId: randomUUID() }];
+  const reading = { type: "text", content: { rawText: "Lesson material." }, knowledgeSourceRefs };
+  const question = { type: "freeText", content: { prompt: "Why?", criteria: "Explain." }, knowledgeSourceRefs };
+  const modules = [reading, question];
+  const { sessionId, modules: [first, tail] } = await call("create_modules", { modules });
+  await call("answer_question", { moduleId: tail.id, attemptId: randomUUID(), answer: "Saved out of order." });
+  const append = { sessionId, requestId: tail.id, modules };
+  await assert.rejects(call("create_modules", append));
+  assert.deepEqual((await call("show_session", { sessionId })).modules.map(module => module.id), [first.id, tail.id]);
+
+  await call("answer_question", { moduleId: first.id, attemptId: randomUUID(), continue: true, widgetKey });
+  const saved = await call("create_modules", append);
+  assert.deepEqual(saved.modules.map(module => module.type), ["text", "freeText", "text", "freeText"]);
+  assert.deepEqual((await call("create_modules", append)).modules, saved.modules);
+
+  const legacy = await call("create_modules", { requestId: randomUUID(), modules });
+  const lockedTail = legacy.modules.at(-1);
+  await call("answer_question", { moduleId: lockedTail.id, attemptId: randomUUID(), answer: "Legacy answer." });
+  const single = await call("create_modules", { sessionId: legacy.sessionId, requestId: lockedTail.id, modules: [question] });
+  assert.deepEqual(single.modules.map(module => module.type), ["text", "freeText", "freeText"]);
+});
+
+test("a completed section queues its next reading and checks in one replay-safe append", async t => {
+  const widgetKey = "a".repeat(64);
+  const { connect } = await learner(t, { validateRefs: async () => {}, evidenceUrl: () => null, noteWidgetKey: widgetKey });
+  const call = await connect();
+  const knowledgeSourceRefs = [{ knowledgeSourceId: randomUUID() }];
+  const reading = rawText => ({ type: "text", content: { rawText }, knowledgeSourceRefs });
+  const question = prompt => ({ type: "freeText", content: { prompt, criteria: "Explain why." }, knowledgeSourceRefs });
+  const { sessionId, modules: [first] } = await call("create_modules", { modules: [question("How do the levels match?")] });
+  const next = { sessionId, requestId: first.id, modules: [
+    reading("A difference in level puts pressure on the gate."),
+    { type: "multipleChoice", content: { prompt: "When can the gate open?", choices: ["Levels match", "Levels differ"], correctIndices: [0], rationale: "Equal levels release the pressure difference." }, knowledgeSourceRefs },
+    question("What would happen if the gate opened early?"),
+  ] };
+  await assert.rejects(call("create_modules", next), /not completed/);
+  const attemptId = randomUUID();
+  await call("answer_question", { moduleId: first.id, attemptId, answer: "Water enters until they match." });
+  await call("mark_attempt", { moduleId: first.id, attemptId,
+    assessment: { outcome: "correct", feedback: "The inflow equalizes the levels.", explanation: false } });
+  const saved = await call("create_modules", next);
+  assert.deepEqual(saved.modules.map(m => m.type), ["freeText", "text", "multipleChoice", "freeText"]);
+  assert.deepEqual(saved.continuedModuleIds, [first.id]);
+  assert.equal(saved.questionCount, 3);
+  assert.equal(saved.lastModuleId, saved.modules.at(-1).id);
+  const fresh = await connect();
+  const replay = await fresh("create_modules", next);
+  assert.deepEqual(replay.modules, saved.modules);
+  const reopened = await fresh("show_session", { sessionId });
+  assert.deepEqual(reopened.modules, saved.modules);
+  assert.equal(reopened.questionCount, 3);
+  assert.equal(reopened.modules[0].attempts[0].assessment.outcome, "correct");
+  const [, explanation, check] = reopened.modules;
+  const choice = { moduleId: check.id, attemptId: randomUUID(), choiceIndices: [0], continue: true, widgetKey };
+  await assert.rejects(fresh("answer_question", choice), /previous module/);
+  await fresh("answer_question", { moduleId: explanation.id, attemptId: randomUUID(), continue: true, widgetKey });
+  const answered = await fresh("answer_question", choice);
+  assert.equal(answered.modules[0].attempts[0].correct, true);
+  await assert.rejects(fresh("create_modules", { ...next, requestId: check.id }), /last module/);
+  assert.equal((await fresh("show_session", { sessionId })).modules.length, 4);
+
+  const written = reopened.modules.at(-1);
+  await fresh("answer_question", { moduleId: written.id, attemptId: randomUUID(),
+    answer: "Pressure would push on the gate.", continue: true, widgetKey });
+  const quickCheck = { ...next.modules[1], content: { ...next.modules[1].content,
+    prompt: "Which gate opens when the chamber reaches the upper level?",
+    choices: ["Upper gate", "Lower gate"], rationale: "The upper gate opens when the levels match." } };
+  const quickSection = { sessionId, requestId: written.id, modules: [reading("The upper gate opens last."), quickCheck] };
+  const queued = await fresh("create_modules", quickSection);
+  assert.deepEqual(queued.modules.slice(4).map(module => module.type), ["text", "multipleChoice"]);
+  assert.deepEqual((await fresh("create_modules", quickSection)).modules, queued.modules);
+  assert.equal(queued.questionCount, 4);
+  const [quickReading, quickQuestion] = queued.modules.slice(4);
+  await fresh("answer_question", { moduleId: quickReading.id, attemptId: randomUUID(), continue: true, widgetKey });
+  const finished = await fresh("answer_question", { moduleId: quickQuestion.id, attemptId: randomUUID(),
+    choiceIndices: [0], continue: true, widgetKey });
+  assert.equal(finished.modules[0].attempts[0].correct, true);
+});
+
 test("session append retries, early learner events, reconnect and stale replies", { skip: !process.env.SUPERVISOR_SEARCH_TEST_URL }, async t => {
   process.env.DATABASE_URL = process.env.SUPERVISOR_SEARCH_TEST_URL;
   const userId = randomUUID(), widgetKey = "a".repeat(64);
@@ -1018,7 +1121,9 @@ test("the original session shows feedback and appended work while the learner ty
   assert.equal(await second.count(),0);
   const saved = await call("show_session",{sessionId});
   const attempt = saved.modules[0].attempts[0];
-  await call("mark_attempt",{moduleId:modules[0].id,attemptId:attempt.id,assessment:{outcome:"correct",feedback:"It accelerates inward.",explanation:false}});
+  const mark = await call("mark_attempt",{moduleId:modules[0].id,attemptId:attempt.id,assessment:{outcome:"correct",feedback:"It accelerates inward.",explanation:false}});
+  assert.equal(mark.questionCount, 2);
+  assert.equal(mark.lastModuleId, modules[1].id);
   await frame.getByText("It accelerates inward.",{exact:true}).waitFor();
   await second.fill("unfinished reasoning");
   const before = await second.evaluate(el => {
