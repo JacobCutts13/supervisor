@@ -32,7 +32,7 @@ export default async function handler(
     process.env.SUPERVISOR_ORIGIN ??
     (process.env.VERCEL_ENV === "preview" && process.env.VERCEL_URL
       ? "https://" + process.env.VERCEL_URL
-      : "https://supervisor-jacobcutts.vercel.app");
+      : "https://supervisor-study.vercel.app");
   const server = createServer(
     sessionStore(userId),
     readFileSync(process.cwd() + "/study-widget.html", "utf8"),

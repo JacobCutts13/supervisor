@@ -9,7 +9,7 @@ Use Node 22.12+ and run `npm ci`, `npx playwright-core install chromium --only-s
 
 ## Doctor
 
-Check that an unauthenticated POST to the intended endpoint returns 401. Run `curl -s -o /dev/null -w '%{http_code}\n' -X POST https://supervisor-jacobcutts.vercel.app/api/mcp`. Authenticated tool discovery is checked by the harness. Confirm the deployed revision before treating a pass as evidence for a local change.
+Check that an unauthenticated POST to the intended endpoint returns 401. Run `curl -s -o /dev/null -w '%{http_code}\n' -X POST https://supervisor-study.vercel.app/api/mcp`. Authenticated tool discovery is checked by the harness. Confirm the deployed revision before treating a pass as evidence for a local change.
 
 ## Drive
 

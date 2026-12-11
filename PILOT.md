@@ -2,7 +2,7 @@
 
 ## Connect from Claude for browser uploads
 
-The remote connector is for learners with a Supervisor account on the configured authorization provider. Add a custom connector in Claude using `https://supervisor-jacobcutts.vercel.app/api/mcp`, set the connector name to **Supervisor**, select Connect, and sign in to your learner account. Enable Supervisor in your conversation.
+The remote connector is for learners with a Supervisor account on the configured authorization provider. Add a custom connector in Claude using `https://supervisor-study.vercel.app/api/mcp`, set the connector name to **Supervisor**, select Connect, and sign in to your learner account. Enable Supervisor in your conversation.
 
 Ask “Teach me from a PDF.” Follow the private upload link with a text-based PDF of up to 16 MiB and 800 pages. Then ask “Summarize the chapter and cite the pages.” Ask for a practice question, answer in the activity, and open its source reference. In a fresh conversation with the same account, ask “Show my saved modules and my last answer.”
 
@@ -22,7 +22,7 @@ The chapter quiz creator and sample fallback are retired. create_modules display
 
 ## Installation and test credentials
 
-Build with `npm ci && npm run build` (Node 22.12+ and zip). Download [the Claude Desktop extension](https://supervisor-jacobcutts.vercel.app/supervisor.mcpb), open it in Claude Desktop, and enter a personal pilot token in its sensitive setting. The online relay targets the production Supervisor endpoint. Keep tokens out of conversations and issues.
+Build with `npm ci && npm run build` (Node 22.12+ and zip). Download [the Claude Desktop extension](https://supervisor-study.vercel.app/supervisor.mcpb), open it in Claude Desktop, and enter a personal pilot token in its sensitive setting. The online relay targets the production Supervisor endpoint. Keep tokens out of conversations and issues.
 
 For a separate deployment, connect a private Blob store to Vercel, set PILOT_KEY to a random signing key and change the relay endpoint. On the organizer's machine, keep that key in a private ignored file named .invite-signing-key and run `node scripts/issue-token.mjs .invite-learner-name`. A token grants access to one session. Rotating the signing key revokes all tokens. These instructions apply to manually issued pilot tokens.
 
@@ -97,15 +97,15 @@ Run `npm test` for the local SDK authorization-code and refresh test. For hosted
 #### Provision the dedicated Auth0 tenant
 
 1. The account owner must review the terms shown during signup before provisioning can continue. In the dedicated Free tenant, enable **Resource Parameter Compatibility Profile** under Settings → Advanced. Claude sends the MCP URL as `resource`. This setting lets Auth0 select the API by that identifier. [Auth0 MCP audience configuration](https://support.auth0.com/center/s/article/mcp-audience-error-with-auth0)
-2. Register an API with identifier `https://supervisor-jacobcutts.vercel.app/api/mcp`, permission `study`, RS256 signing, **Allow Offline Access**, and the **RFC 9068** access token profile (`rfc9068_profile`). This profile supplies the verifier’s `client_id` claim. Leave machine-to-machine grants disabled for this API. [Auth0 access token profiles](https://auth0.com/docs/secure/tokens/access-tokens/access-token-profiles)
+2. Register an API with identifier `https://supervisor-study.vercel.app/api/mcp`, permission `study`, RS256 signing, **Allow Offline Access**, and the **RFC 9068** access token profile (`rfc9068_profile`). This profile supplies the verifier’s `client_id` claim. Leave machine-to-machine grants disabled for this API. [Auth0 access token profiles](https://auth0.com/docs/secure/tokens/access-tokens/access-token-profiles)
 3. Register Claude as a Regular Web Application with the exact hosted callback above. Enable the learner login connection, Authorization Code and Refresh Token grants, and configure confidential client authentication to match Claude. Keep the client secret in the host’s credential store.
-4. In Vercel Production, set `SUPERVISOR_ORIGIN=https://supervisor-jacobcutts.vercel.app`, `OAUTH_SCOPE=study`, and copy `issuer` and `jwks_uri` from the tenant’s HTTPS OpenID discovery document to `OAUTH_ISSUER` and `OAUTH_JWKS_URL`. Redeploy. Check that the unauthenticated MCP challenge links to metadata containing the exact resource and issuer. During hosted acceptance, request `study offline_access`, confirm refresh works, reopen learner A’s saved source after reconnecting, and verify learner B cannot access it.
+4. In Vercel Production, set `SUPERVISOR_ORIGIN=https://supervisor-study.vercel.app`, `OAUTH_SCOPE=study`, and copy `issuer` and `jwks_uri` from the tenant’s HTTPS OpenID discovery document to `OAUTH_ISSUER` and `OAUTH_JWKS_URL`. Redeploy. Check that the unauthenticated MCP challenge links to metadata containing the exact resource and issuer. During hosted acceptance, request `study offline_access`, confirm refresh works, reopen learner A’s saved source after reconnecting, and verify learner B cannot access it.
 
 
 #### Connect from Claude web or Desktop
 
 In Claude, open Plugins → Add → Add custom connector and enter
-`https://supervisor-jacobcutts.vercel.app/api/mcp`. Review the connector name Claude suggests and set it to **Supervisor** before adding it. Continue and connect, leaving
+`https://supervisor-study.vercel.app/api/mcp`. Review the connector name Claude suggests and set it to **Supervisor** before adding it. Continue and connect, leaving
 advanced OAuth credentials empty. At the Supervisor sign-in page, choose **Continue with Google**, sign in with your password, or choose **Sign up**
 to create a password account. Password signup requires an emailed verification code. Approve
 Claude’s access and return to Claude. Use the same sign-in method and account when
@@ -118,6 +118,10 @@ installation remains a separate acceptance check. If Claude says the URL is
 already installed, use the existing connector. Do not remove a personal connector
 just to test a new installation. Keep the existing connector to preserve its registration and sign-in. Claude documents removal and re-addition as its supported way to change a saved custom connector name. [Claude custom connector settings](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp) Old connectors with manually supplied credentials
 can retain those credentials; a clean installation is needed to test CIMD.
+
+#### Moving to the Supervisor study URL
+
+Register the new resource URL and its learner grants in the same Auth0 tenant before setting the new production origin. The issuer and learner subject determine account identity, so use the same sign-in method and account when adding the new connector. Verify sign-in and persisted work at the new URL before removing the old Vercel domain. Desktop extension users need the bundle downloaded from the new URL.
 
 #### Production configuration and evidence — December 4, 2026
 
