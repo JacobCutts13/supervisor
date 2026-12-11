@@ -6,7 +6,7 @@ import { chromium } from "playwright-core";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 
-const origin = process.env.SUPERVISOR_TEST_ORIGIN ?? "https://supervisor-jacobcutts.vercel.app";
+const origin = process.env.SUPERVISOR_TEST_ORIGIN ?? "https://supervisor-study.vercel.app";
 const endpoint = new URL("/api/mcp", origin);
 const signingKey = process.env.PILOT_KEY ?? readFileSync(".invite-signing-key");
 const clients = [];

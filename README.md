@@ -6,7 +6,7 @@ Bring your own material. Your agent asks questions, gives feedback on your answe
 
 ## Study in Claude Desktop
 
-Install the [Supervisor desktop extension](https://supervisor-jacobcutts.vercel.app/supervisor.mcpb), enter your personal study token, and enable it. In a new chat, ask **“Use Supervisor to teach me from a PDF.”** Open the private upload link, select your chapter, then tell Claude the upload is ready. Ask for a summary and a multiple-choice question. Answer inside the activity and open a source page to check the explanation.
+Install the [Supervisor desktop extension](https://supervisor-study.vercel.app/supervisor.mcpb), enter your personal study token, and enable it. In a new chat, ask **“Use Supervisor to teach me from a PDF.”** Open the private upload link, select your chapter, then tell Claude the upload is ready. Ask for a summary and a multiple-choice question. Answer inside the activity and open a source page to check the explanation.
 
 In a fresh conversation, ask **“Use Supervisor to show my saved modules and teach me based on my last answer.”** Your original and progress are stored privately. The first release and its acceptance criteria are documented in [MVP.md](MVP.md).
 

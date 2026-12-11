@@ -33,7 +33,7 @@ export function modernHandler(
   const handler = createMcpHandler(
     () => {
       const server = new Server(
-        { name: "Supervisor", version: "0.1.0" },
+        { name: "Supervisor", title: "Supervisor", version: "0.1.0" },
         {
           instructions: tutoringInstructions + " The study skill is available at " + studySkillUri + ".",
           capabilities: {

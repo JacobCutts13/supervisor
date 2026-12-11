@@ -85,6 +85,9 @@ test("MCP OAuth discovery, PKCE exchange, refresh and learner ownership", async 
   const challenge = await fetch(resource, { method: "POST" });
   assert.equal(challenge.status, 401);
   const metadataUrl = challenge.headers.get("www-authenticate").match(/resource_metadata="([^"]+)"/)[1];
+  const discovery = await fetch(metadataUrl).then(response => response.json());
+  assert.equal(discovery.resource_name, "Supervisor");
+  assert.equal(discovery.resource, resource);
   const options = { serverUrl: resource, resourceMetadataUrl: new URL(metadataUrl) };
   assert.equal(await auth(provider, options), "REDIRECT");
   assert.equal(redirect.searchParams.get("resource"), resource);

@@ -5,13 +5,14 @@ import { createRemoteJWKSet, errors, jwtVerify } from "jose";
 export const origin = new URL(process.env.SUPERVISOR_ORIGIN ??
   (process.env.VERCEL_ENV === "preview" && process.env.VERCEL_URL
     ? "https://" + process.env.VERCEL_URL
-    : "https://supervisor-jacobcutts.vercel.app")).origin;
+    : "https://supervisor-study.vercel.app")).origin;
 const issuer = process.env.OAUTH_ISSUER;
 const jwks = process.env.OAUTH_JWKS_URL;
 const scope = process.env.OAUTH_SCOPE;
 const keys = jwks ? createRemoteJWKSet(new URL(jwks)) : undefined;
 export const metadata = issuer && keys && scope ? {
   resource: origin + "/api/mcp",
+  resource_name: "Supervisor",
   authorization_servers: [issuer],
   scopes_supported: [scope, "offline_access"],
   bearer_methods_supported: ["header"],

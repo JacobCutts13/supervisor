@@ -118,6 +118,9 @@ test("native PDF transfer through discovery, private staging, retry and readback
     return response.json();
   }
   const discover = await rpc("server/discover");
+  const identification = discover.result?._meta?.["io.modelcontextprotocol/serverInfo"];
+  assert.equal(identification?.name, "Supervisor");
+  assert.equal(identification?.title, "Supervisor");
   assert.deepEqual(
     discover.result?.capabilities.extensions[files],
     { upload: {} },

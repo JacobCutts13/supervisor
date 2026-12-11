@@ -7,7 +7,7 @@ import { mkdtempSync, writeFileSync, rmSync, readFileSync } from "node:fs";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-const url = new URL("https://supervisor-jacobcutts.vercel.app/api/mcp");
+const url = new URL("https://supervisor-study.vercel.app/api/mcp");
 const key = readFileSync(".invite-signing-key");
 function token() {
   const id = randomBytes(16).toString("hex");

@@ -12,7 +12,7 @@ const secret = createHmac("sha256", readFileSync(".invite-signing-key"))
 const client = new Client({ name: "browser-test", version: "1" });
 await client.connect(
   new StreamableHTTPClientTransport(
-    new URL("https://supervisor-jacobcutts.vercel.app/api/mcp"),
+    new URL("https://supervisor-study.vercel.app/api/mcp"),
     {
       requestInit: {
         headers: { Authorization: "Bearer " + id + "." + secret },
