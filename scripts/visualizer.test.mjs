@@ -446,14 +446,21 @@ test("standalone HTML refresh keeps diagram state, module order, and updated chr
     const graphic = documentGraphic(frame, "Counter");
     const outer = frame.locator('iframe[title="Counter"]');
     const handleBefore = await outer.elementHandle();
-    const refreshDone = frame.getByText("Later reading (refreshed).", { exact: true }).waitFor();
+    const refreshDone = frame.getByText("Caption after refresh.", { exact: true }).waitFor();
     await graphic.getByRole("button", { name: "Add one" }).press("Enter");
     await graphic.getByRole("button", { name: "Add one" }).press("Enter");
     assert.equal(await graphic.locator("#o").textContent(), "2");
+    await frame.getByText("Later reading.", { exact: true }).evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      window.getSelection().removeAllRanges();
+      window.getSelection().addRange(range);
+      document.dispatchEvent(new Event("selectionchange"));
+    });
     await refreshDone;
     assert.deepEqual(await moduleOrder(frame), [earlier.id, middle.id, counter.id, tail.id]);
     assert.equal(await graphic.locator("#o").textContent(), "2");
-    await frame.getByText("Caption after refresh.", { exact: true }).waitFor();
+    await frame.getByText("Later reading.", { exact: true }).waitFor();
     assert.equal(await documentGraphic(frame, "Earlier").locator("#o").textContent(), "0");
     const handleAfter = await outer.elementHandle();
     assert.equal(await handleBefore?.evaluate((el, after) => el === after, handleAfter), true);
