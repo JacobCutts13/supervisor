@@ -1,0 +1,17 @@
+<figure><svg viewBox="0 0 320 160">
+    <text x="6" y="26" font-size="21">259.2 s left</text>
+    <text x="6" y="52">Budget only · 259.2 s</text>
+    <text x="6" y="82">Used 0 s</text>
+      <rect x="128" y="68" width="184" height="16" fill="#d4dee5"/>
+      <rect x="128" y="68" width="0" height="16" fill="#00659b"/><text x="6" y="114">Left 259.2 s</text>
+      <rect x="128" y="100" width="184" height="16" fill="#d4dee5"/>
+      <rect x="128" y="100" width="184" height="16" fill="#00659b"/>
+  </svg><svg viewBox="0 0 320 160">
+    <text x="6" y="26" font-size="21">139.2 s left</text>
+    <text x="6" y="52">Budget only · 259.2 s</text>
+    <text x="6" y="82">Used 120 s</text>
+      <rect x="128" y="68" width="184" height="16" fill="#d4dee5"/>
+      <rect x="128" y="68" width="85.1852" height="16" fill="#00659b"/><text x="6" y="114">Left 139.2 s</text>
+      <rect x="128" y="100" width="184" height="16" fill="#d4dee5"/>
+      <rect x="128" y="100" width="98.8148" height="16" fill="#00659b"/>
+  </svg></figure>

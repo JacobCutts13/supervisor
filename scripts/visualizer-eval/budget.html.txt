@@ -1,0 +1,15 @@
+<style>
+    :root{color-scheme:light dark}
+    body{margin:4px;font:15px system-ui;display:grid;align-content:center;min-height:calc(100vh - 8px)}
+    strong,small{display:block}strong{font-size:clamp(19px,4vw,26px)}small{font-size:14px}
+    div{display:grid;grid-template-columns:112px 1fr;align-items:center;margin:6px 0}
+    i,b{display:block;height:14px;border-radius:4px}i{background:light-dark(#e1e8ea,#394144)}
+    b{background:light-dark(#006d69,#61dfca)}
+    label{justify-self:start;background:light-dark(#daf2ed,#214b43);padding:5px 10px;border-radius:6px;cursor:pointer}
+    section:last-of-type,body:has(:checked) section:first-of-type{display:none}
+    body:has(:checked) section:last-of-type{display:block}
+  </style><section><strong>259.2 s left</strong><small>Budget only · 259.2 s</small>
+    <div><span>Used 0 s</span><i><b style="width:0%"></b></i></div><div><span>Left 259.2 s</span><i><b style="width:100%"></b></i></div>
+  </section><section><strong>139.2 s left</strong><small>Budget only · 259.2 s</small>
+    <div><span>Used 120 s</span><i><b style="width:46.2962962962963%"></b></i></div><div><span>Left 139.2 s</span><i><b style="width:53.7037037037037%"></b></i></div>
+  </section><label><input type="checkbox"> Spend 120 s</label>
