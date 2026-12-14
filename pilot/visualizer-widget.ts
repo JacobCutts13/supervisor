@@ -1,17 +1,35 @@
-import { visualizerDocument, visualizerSteps } from "./visualizer.js";
+import {
+  diagramHeightMax,
+  diagramHeightMin,
+  diagramHeightSource,
+  visualizerDocument,
+  visualizerSteps,
+} from "./visualizer.js";
 
 const diagramFont = "16px system-ui";
 const documentCsp =
   "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-src 'none'; base-uri 'none'; form-action 'none'";
-
 function escapeSrcdoc(html: string) {
   return html.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
 }
 
+function injectHeightReporter(html: string) {
+  const reporter =
+    `<script>(function(){var m=${JSON.stringify(diagramHeightSource)};function r(){var b=document.body,e=document.documentElement;if(b){b.style.height="auto";e.style.height="auto"}var h=Math.ceil(b?b.getBoundingClientRect().height:e.scrollHeight);parent.postMessage({source:m,height:h},"*")}new ResizeObserver(r).observe(document.documentElement);if(document.body)new ResizeObserver(r).observe(document.body);r()})()<\/script>`;
+  const lower = html.toLowerCase();
+  const end = lower.lastIndexOf("</body>");
+  if (end !== -1) return html.slice(0, end) + reporter + html.slice(end);
+  return html + reporter;
+}
+
+const diagramHeightShell =
+  `<script>(function(){var m=${JSON.stringify(diagramHeightSource)},i=document.querySelector("iframe"),l=0,x=!1;function a(h){if(typeof h!=="number"||!Number.isFinite(h))return;h=Math.min(${diagramHeightMax},Math.max(${diagramHeightMin},Math.ceil(h)));if(Math.abs(h-l)<1&&!x)return;l=h;if(x){i.style.height="100%";parent.postMessage({source:m,height:window.innerHeight},"*");return}i.style.height=h+"px";parent.postMessage({source:m,height:h},"*")}window.addEventListener("message",function(e){if(e.source===parent&&e.data&&e.data.source===m&&"expanded"in e.data){x=!!e.data.expanded;a(l);return}if(e.source!==i.contentWindow||!e.data||e.data.source!==m||!("height" in e.data))return;a(e.data.height)});window.addEventListener("resize",function(){a(x?window.innerHeight:l)})})()<\/script>`;
+
 function trustedDocumentFrame(html: string) {
   return (
-    `<!doctype html><meta charset=utf-8><meta http-equiv="Content-Security-Policy" content="${documentCsp}"><style>html,body{margin:0;padding:0;height:100%;overflow:hidden}</style>` +
-    `<iframe sandbox="allow-scripts" referrerpolicy="no-referrer" srcdoc="${escapeSrcdoc(html)}" style="display:block;border:0;width:100vw;height:100vh"></iframe>`
+    `<!doctype html><meta charset=utf-8><meta http-equiv="Content-Security-Policy" content="${documentCsp}"><style>html,body{margin:0;padding:0;overflow:hidden}iframe{display:block;border:0;width:100%;overflow:hidden}</style>` +
+    `<iframe sandbox="allow-scripts" referrerpolicy="no-referrer" srcdoc="${escapeSrcdoc(injectHeightReporter(html))}" style="display:block;border:0;width:100%;height:${diagramHeightMin}px"></iframe>` +
+    diagramHeightShell
   );
 }
 
@@ -78,7 +96,25 @@ export function visualizer(
   if (standalone) {
     frame.setAttribute("sandbox", "allow-scripts");
     frame.className = "standalone-document";
+    frame.scrolling = "no";
+    const onHeight = (event: MessageEvent) => {
+      const shell = frame.contentWindow;
+      if (event.source !== shell) return;
+      const data = event.data;
+      if (!data || data.source !== diagramHeightSource || typeof data.height !== "number") return;
+      if (!Number.isFinite(data.height)) return;
+      const height = Math.min(diagramHeightMax, Math.max(diagramHeightMin, Math.ceil(data.height)));
+      if (container.classList.contains("expanded")) return;
+      frame.style.height = `${height}px`;
+    };
+    window.addEventListener("message", onHeight);
     frame.srcdoc = trustedDocumentFrame(standalone);
+    frame.addEventListener("load", () => {
+      frame.contentWindow?.postMessage(
+        { source: diagramHeightSource, expanded: container.classList.contains("expanded") },
+        "*",
+      );
+    });
     container.dataset.standaloneDocument = "";
     container.append(frame);
     return container;

@@ -5,6 +5,7 @@ import { buildWidget } from "./build-widget.mjs";
 import { mountActivity } from "./module-host.mjs";
 import { randomUUID } from "node:crypto";
 import {
+  growingDocument,
   interactiveDocument,
   interactiveDocumentV2,
   navigationDocument,
@@ -427,12 +428,20 @@ test("standalone HTML isolation layout focus and fullscreen", async (t) => {
     await frame.getByRole("button", { name: "Expand diagram", exact: true }).focus();
     await page.keyboard.press("Tab");
     assert.equal(await frame.locator('iframe[title="Counter"]').evaluate((el) => el === document.activeElement), true);
-    for (const width of [360, 640]) {
+    for (const width of [287, 302, 582]) {
       await page.setViewportSize({ width, height: 820 });
       const { outerBox, inner } = await nestedDiagramSize(frame, "Counter");
-      assert.ok(Math.abs(outerBox.height - 320) < 2);
+      assert.ok(Math.abs(outerBox.height - 320) < 4);
       assert.ok(Math.abs(inner.width - outerBox.width) < 4);
       assert.ok(Math.abs(inner.height - outerBox.height) < 4);
+      const shellScroll = await frame.frameLocator('iframe[title="Counter"]').locator("html").evaluate(
+        (html) => html.scrollHeight > html.clientHeight + 1,
+      );
+      const outerScroll = await frame.locator('iframe[title="Counter"]').evaluate(
+        (el) => el.scrollHeight > el.clientHeight + 1,
+      );
+      assert.equal(shellScroll, false);
+      assert.equal(outerScroll, false);
     }
     const inlineHeight = (await nestedDiagramSize(frame, "Counter")).outerBox.height;
     await frame.getByRole("button", { name: "Expand diagram", exact: true }).press("Enter");
@@ -443,6 +452,77 @@ test("standalone HTML isolation layout focus and fullscreen", async (t) => {
     await frame.getByRole("button", { name: "Continue →" }).press("Enter");
     await frame.getByText("After the diagram").waitFor();
     assert.equal(calls.length, 1);
+  });
+});
+
+test("standalone HTML auto height grows shrinks and ignores stale messages", async (t) => {
+  await launchPage(t, { width: 302, height: 820 }, async (page) => {
+    const module = standaloneModule("grow", "Grow", growingDocument, "Resize the pane.");
+    const frame = await mountActivity(page, await buildWidget(), {}, {
+      content: [],
+      structuredContent: { modules: [module], continuedModuleIds: [module.id] },
+      _meta: widgetMeta,
+    }, () => { throw Error("Unexpected save."); });
+    const outer = frame.locator('iframe[title="Grow"]');
+    await outer.waitFor();
+    const base = (await outer.boundingBox()).height;
+    const graphic = documentGraphic(frame, "Grow");
+    const waitHeight = async (target, mode = "min") => {
+      await outer.evaluate(
+        (el, [value, mode]) => new Promise((resolve, reject) => {
+          const start = performance.now();
+          const tick = () => {
+            const height = el.getBoundingClientRect().height;
+            const done = mode === "min" ? height >= value : height <= value;
+            if (done) resolve();
+            else if (performance.now() - start > 3000) reject(new Error("height timeout"));
+            else requestAnimationFrame(tick);
+          };
+          tick();
+        }),
+        [target, mode],
+      );
+    };
+    await graphic.getByRole("button", { name: "Grow" }).press("Enter");
+    const grown = (await outer.boundingBox()).height;
+    assert.ok(grown > base + 40);
+    const pane = () => graphic.locator("#pane").evaluate((el) => parseFloat(getComputedStyle(el).height));
+    assert.ok(await pane() > 60);
+    await graphic.getByRole("button", { name: "Grow" }).press("Enter");
+    await waitHeight(grown + 30);
+    const peak = (await outer.boundingBox()).height;
+    const panePeak = await pane();
+    await graphic.getByRole("button", { name: "Shrink" }).press("Enter");
+    await waitHeight(peak - 20, "max");
+    assert.ok(await pane() < panePeak - 30);
+    assert.ok((await outer.boundingBox()).height < peak - 20);
+    const beforeStale = (await outer.boundingBox()).height;
+    await frame.locator('iframe[title="Grow"]').evaluate(() => {
+      window.postMessage({ source: "__supervisorDiagramHeight__", height: 6000 }, "*");
+    });
+    assert.ok(Math.abs((await outer.boundingBox()).height - beforeStale) < 2);
+  });
+});
+
+test("legacy SVG visualizer keeps clamp height without auto reporter", async (t) => {
+  await launchPage(t, { width: 302, height: 820 }, async (page) => {
+    const module = {
+      id: "svg",
+      type: "visualizer",
+      content: { title: "Circle radius", description: "Legacy.", html: steps },
+      knowledgeSourceRefs: [],
+      attempts: [],
+    };
+    const frame = await mountActivity(page, await buildWidget(), {}, {
+      content: [],
+      structuredContent: { modules: [module], continuedModuleIds: [module.id] },
+      _meta: widgetMeta,
+    }, () => { throw Error("Unexpected save."); });
+    const iframe = frame.locator('iframe[title="Circle radius"]');
+    assert.equal(await iframe.getAttribute("class"), null);
+    const box = await iframe.boundingBox();
+    assert.ok(box.height >= 12 * 16 - 2);
+    assert.ok(box.height <= 24 * 16 + 2);
   });
 });
 

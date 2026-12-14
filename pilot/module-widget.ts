@@ -2,6 +2,7 @@ import { updatePointers } from "./update-pointers";
 import { renderPdf, type PdfBlock } from "./pdf-layout.js";
 import { insertFigures, type PdfFigure } from "./figure-widget.js";
 import { readSavedModule, referenceSavedText } from "./saved-module.js";
+import { diagramHeightSource } from "./visualizer.js";
 import { visualizer } from "./visualizer-widget.js";
 import { freeTextWidget, mergeWrittenAttempts } from "./free-text-widget";
 import type { Attempt } from "./modules";
@@ -54,6 +55,11 @@ export function mountModules(
     for (const control of root.querySelectorAll<HTMLButtonElement>("button[data-diagram]")) {
       const expanded = fullscreen && selectedDiagram === control.dataset.diagram;
       control.parentElement!.classList.toggle("expanded", expanded);
+      const standalone = control.parentElement!.querySelector<HTMLIFrameElement>("iframe.standalone-document");
+      if (standalone) {
+        if (expanded) standalone.style.height = "";
+        standalone.contentWindow?.postMessage({ source: diagramHeightSource, expanded }, "*");
+      }
       control.hidden = !supported && !expanded;
       control.title = expanded ? "Exit fullscreen" : "Expand diagram";
       control.setAttribute("aria-label", control.title);

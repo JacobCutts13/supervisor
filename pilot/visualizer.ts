@@ -35,6 +35,10 @@ function invalid(): never {
   );
 }
 
+export const diagramHeightSource = "__supervisorDiagramHeight__";
+export const diagramHeightMin = 48;
+export const diagramHeightMax = 8192;
+
 const limit = 32768;
 function withinLimit(html: string) {
   return html.length <= limit && new TextEncoder().encode(html).length <= limit;

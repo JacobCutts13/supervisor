@@ -52,7 +52,7 @@ const draft = z.discriminatedUnion("type", [
     content: z.object({
       title: text(160),
       description: text(6000),
-      html: z.string().max(32768).describe('One complete self-contained <!doctype html> document within 32 KiB, inline styles and scripts only, sized for about 302–582px width and 320px height with every label readable; use only supplied facts. Put prose in description.').refine(value => {
+      html: z.string().max(32768).describe('One complete self-contained <!doctype html> document within 32 KiB, inline styles and scripts only, responsive from phone width with every label readable and no horizontal scrolling; use only supplied facts. Put prose in description.').refine(value => {
         try { visualizerSteps(value); return true; } catch { /* legacy saved SVG */ }
         try { return visualizerDocument(value) !== undefined; } catch { return false; }
       }, "Supply one <!doctype html> document within 32 KiB, or a legacy saved SVG figure within the same limit."),

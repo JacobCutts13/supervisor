@@ -24,3 +24,10 @@ export const permissiveCspDocument = `<!doctype html><html><head><meta charset="
 fetch("https://example.invalid/csp-loosen").catch(()=>{document.body.dataset.fetch="blocked"});
 document.body.dataset.inline="yes";
 </script></body></html>`;
+
+export const growingDocument = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;font:16px system-ui;display:grid;gap:8px}button{padding:12px;width:100%}#pane{height:60px;background:#377ec033}</style></head><body><button id="grow" type="button">Grow</button><button id="shrink" type="button">Shrink</button><div id="pane"></div><script>
+function pane(){return document.getElementById("pane")}
+function step(d){const p=pane();p.style.height=Math.max(60,parseFloat(getComputedStyle(p).height)+d)+"px"}
+document.getElementById("grow").onclick=()=>step(48);
+document.getElementById("shrink").onclick=()=>step(-48);
+</script></body></html>`;
