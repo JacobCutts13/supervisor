@@ -83,15 +83,15 @@ for (const [pi, [L, R]] of pairs.entries()) {
 
 const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Supervisor · diagram comparison</title>
 <style>
-body{font:16px/1.5 system-ui;box-sizing:border-box;max-width:1240px;margin:auto;padding:16px;background:#f4f6f9;color:#182638;overflow-x:auto}
+body{font:16px/1.5 system-ui;box-sizing:border-box;max-width:1280px;margin:auto;padding:16px;background:#f4f6f9;color:#182638;overflow-x:auto}
 *,*:before,*:after{box-sizing:inherit}
-.pair{display:grid;grid-template-columns:repeat(2,minmax(0,582px));justify-content:center;gap:16px}
-.pair article{background:#fff;border:1px solid #bac8da;border-radius:8px;padding:12px;min-width:0}
-figure{margin:0}img{width:100%;max-width:582px;height:auto;display:block}
+.pair{display:grid;grid-template-columns:repeat(2,610px);justify-content:center;gap:16px}
+.pair article{background:#fff;border:1px solid #bac8da;border-radius:8px;padding:12px;width:610px}
+figure{margin:0;text-align:center}img{width:auto;max-width:100%;height:auto;display:inline-block}
 .missing{margin:12px 0;padding:16px;border:1px dashed #94a3b8;color:#475569;text-align:center;font-size:14px}
 pre{background:#fff;padding:8px;white-space:pre-wrap;overflow-wrap:anywhere}
 .mode[hidden]{display:none}textarea{width:100%;min-height:4em;font:inherit}
-@media(max-width:720px){.pair{grid-template-columns:1fr}}
+@media(max-width:720px){.pair{grid-template-columns:1fr}.pair article{width:auto;max-width:100%}}
 </style>
 <h1>Supervisor · diagram comparison</h1><p>Screenshots and prompts only; diagram markup is not executed.</p>
 <label>Width <select id="w"><option>302</option><option>582</option></select></label> <label>Theme <select id="t"><option>light</option><option>dark</option></select></label>
