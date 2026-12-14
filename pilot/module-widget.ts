@@ -23,58 +23,37 @@ export function mountModules(
 ) {
   const messaging = moduleMessaging(app);
   const visualSteps = new Map<string, number>();
-  const pinnedStandaloneArticles = new Map<string, HTMLElement>();
+  const standaloneDiagramSource = new WeakMap<HTMLElement, string>();
 
-  function pinStandaloneArticles() {
-    pinnedStandaloneArticles.clear();
-    for (const article of root.querySelectorAll<HTMLElement>("article")) {
-      const moduleId = article.querySelector("[data-module-id]")?.getAttribute("data-module-id");
+  function patchStandaloneModuleChrome(section: HTMLElement, fresh: HTMLElement) {
+    const visualizer = section.querySelector(".visualizer");
+    for (const child of [...section.children]) if (child !== visualizer) child.remove();
+    for (const child of [...fresh.children]) if (!child.classList.contains("visualizer")) section.append(child);
+  }
+
+  function stationaryStandaloneArticles() {
+    const kept = new Map<string, HTMLElement>();
+    for (const section of root.querySelectorAll<HTMLElement>("section[data-module-id]")) {
+      const moduleId = section.dataset.moduleId;
       if (!moduleId) continue;
+      const visualizerEl = section.querySelector<HTMLElement>(".visualizer[data-standalone-document]");
+      if (!visualizerEl) continue;
+      const original = standaloneDiagramSource.get(visualizerEl);
+      if (!original) continue;
       const mod = modules.find((m) => m.id === moduleId);
       if (mod?.type !== "visualizer") continue;
-      let html: string | undefined;
+      let incoming: string | undefined;
       try {
-        html = visualizerDocument(mod.content.html);
+        incoming = visualizerDocument(mod.content.html);
       } catch {
         continue;
       }
-      if (!html || html !== mod.content.html) continue;
-      if (!article.querySelector(".visualizer[data-standalone-document]")) continue;
-      pinnedStandaloneArticles.set(moduleId, article);
+      if (incoming === original) {
+        const article = section.closest("article");
+        if (article) kept.set(moduleId, article);
+      }
     }
-  }
-
-  function patchStandaloneArticle(article: HTMLElement, module: PresentedModule & { type: "visualizer" }) {
-    const heading = article.querySelector("h2 span");
-    if (heading) heading.textContent = module.content.title;
-    const description = article.querySelector<HTMLElement>(`section[data-module-id="${CSS.escape(module.id)}"] > div > div`);
-    if (description) {
-      description.textContent = module.content.description;
-      passage(description, module.id, "text");
-    }
-    const diagram = article.querySelector<HTMLButtonElement>("button[data-diagram]");
-    if (diagram) {
-      diagram.dataset.diagram = module.id;
-      diagram.onclick = () => void toggleDiagram(module.id);
-    }
-    const card = article.querySelector<HTMLElement>(`section[data-module-id="${CSS.escape(module.id)}"]`);
-    card?.querySelectorAll("footer").forEach((footer) => footer.remove());
-    const notice = notices.get(module.id);
-    if (notice && card) {
-      const message = document.createElement("footer");
-      message.setAttribute("role", "status");
-      message.dataset.progressStatus = "true";
-      const detail = document.createElement("span");
-      detail.textContent = notice;
-      message.append(detail);
-      card.append(message);
-    }
-    if (card && continued.has(module.id) && progressRetries.has(module.id)) {
-      button("Retry saving progress", card, () => { void progressRetries.get(module.id)?.(); }).dataset.progressRetry = "true";
-    }
-    const citationHost = (description ?? article.querySelector("h2 span")) as HTMLElement | null;
-    citationHost?.nextElementSibling?.classList.contains("citations") && citationHost.nextElementSibling.remove();
-    citationHost?.after(citations(app, module.knowledgeSourceRefs, evidencePreviews.get(module.id), evidenceUrls.get(module.id)));
+    return kept;
   }
   let selectedDiagram: string | undefined;
   let fullscreen = false;
@@ -508,8 +487,8 @@ export function mountModules(
       if (!retained) return;
 
     }
-    if (refresh) pinStandaloneArticles();
-    else pinnedStandaloneArticles.clear();
+    const keptArticles = refresh ? stationaryStandaloneArticles() : new Map<string, HTMLElement>();
+    const keptArticleNodes = new Set(keptArticles.values());
     if (!retained && deferredRender !== undefined) clearTimeout(deferredRender);
     if (!retained) deferredRender = undefined;
     const active = document.hasFocus() ? document.activeElement : null;
@@ -556,11 +535,6 @@ export function mountModules(
         contents.append(document.createComment("Retain the active passage"));
         continue;
       }
-      const pinnedArticle = pinnedStandaloneArticles.get(module.id);
-      if (pinnedArticle && module.type === "visualizer") {
-        patchStandaloneArticle(pinnedArticle, module);
-        continue;
-      }
       const card = document.createElement("section");
       card.dataset.moduleId = module.id;
       card.tabIndex = -1;
@@ -578,7 +552,6 @@ export function mountModules(
       header.append(mark);
       if (reading) header.append(heading);
       panel.append(header, card);
-      contents.append(panel);
       if (!reading) {
         const label = document.createElement("small");
         label.textContent = "Question " + questionNumber;
@@ -594,8 +567,14 @@ export function mountModules(
       const status = document.createElement("p");
       status.setAttribute("role", "status");
       if (reading) {
-        if (module.type === "visualizer") {
+        if (module.type === "visualizer" && !keptArticles.has(module.id)) {
           const diagram = visualizer(module.content, visualSteps.get(module.id) ?? 0, (step) => visualSteps.set(module.id, step));
+          if (diagram.dataset.standaloneDocument !== undefined) {
+            try {
+              const source = visualizerDocument(module.content.html);
+              if (source) standaloneDiagramSource.set(diagram, source);
+            } catch { /* New standalone documents mount on the next render. */ }
+          }
           if (diagram.childElementCount) {
             let control = diagram.querySelector<HTMLButtonElement>("button[data-diagram]");
             if (!control) {
@@ -867,10 +846,23 @@ export function mountModules(
         card.append(message);
       }
       citationPassage.after(citations(app, module.knowledgeSourceRefs, evidencePreviews.get(module.id), evidenceUrls.get(module.id)));
+      if (keptArticles.has(module.id)) {
+        const keptCard = keptArticles.get(module.id)!.querySelector<HTMLElement>("section[data-module-id]")!;
+        patchStandaloneModuleChrome(keptCard, card);
+      } else contents.append(panel);
     }
-    const pinnedNodes = new Set(pinnedStandaloneArticles.values());
+    const insertStandaloneAnchor = (moduleIndex: number) => {
+      for (let index = moduleIndex + 1; index < visible.length; index++) {
+        const next = visible[index];
+        const kept = keptArticles.get(next.id);
+        if (kept) return kept;
+        const inserted = root.querySelector<HTMLElement>(`section[data-module-id="${CSS.escape(next.id)}"]`)?.closest("article");
+        if (inserted) return inserted;
+      }
+      return null;
+    };
     for (const child of Array.from(root.childNodes)) {
-      if (child === retained || child === lessonProgress || pinnedNodes.has(child as HTMLElement)) continue;
+      if (child === retained || child === lessonProgress || keptArticleNodes.has(child as HTMLElement)) continue;
       child.remove();
     }
     if (lessonProgress.textContent !== progressText) lessonProgress.textContent = progressText;
@@ -880,6 +872,13 @@ export function mountModules(
       for (const child of Array.from(contents.childNodes)) {
         if (child.nodeType === Node.COMMENT_NODE) before = false;
         else root.insertBefore(child, before ? retained : null);
+      }
+    } else if (keptArticles.size) {
+      for (let index = 0; index < visible.length; index++) {
+        if (keptArticles.has(visible[index].id)) continue;
+        const panel = contents.firstChild;
+        if (!panel) break;
+        root.insertBefore(panel, insertStandaloneAnchor(index));
       }
     } else root.append(contents);
     updateDiagramControls();

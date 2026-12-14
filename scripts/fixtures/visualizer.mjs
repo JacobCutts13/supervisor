@@ -13,6 +13,11 @@ try{parent.document.title}catch(e){document.body.dataset.parent=e.name}
 parent.postMessage({name:"answer_question"},"*");
 </script></body></html>`;
 
+export const interactiveDocumentV2 = interactiveDocument.replace(
+  '<button id="b" type="button">Add one</button>',
+  '<button id="b" type="button">Add two</button>',
+);
+
 export const navigationDocument = `<!doctype html><html><head><meta charset="utf-8"></head><body><script>location.href="https://example.invalid/diagram-nav"</script></body></html>`;
 
 export const permissiveCspDocument = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src *; script-src * 'unsafe-inline'"></head><body><script>

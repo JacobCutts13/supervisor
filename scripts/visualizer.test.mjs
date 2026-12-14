@@ -4,7 +4,13 @@ import { chromium } from "playwright-core";
 import { buildWidget } from "./build-widget.mjs";
 import { mountActivity } from "./module-host.mjs";
 import { randomUUID } from "node:crypto";
-import { interactiveDocument, navigationDocument, permissiveCspDocument, steps } from "./fixtures/visualizer.mjs";
+import {
+  interactiveDocument,
+  interactiveDocumentV2,
+  navigationDocument,
+  permissiveCspDocument,
+  steps,
+} from "./fixtures/visualizer.mjs";
 
 function documentGraphic(frame, title) {
   return frame.frameLocator(`iframe[title="${title}"]`).frameLocator("iframe");
@@ -310,6 +316,12 @@ function standaloneModule(id, title, html = interactiveDocument, description = "
   return { id, type: "visualizer", content: { title, description, html }, knowledgeSourceRefs: [], attempts: [] };
 }
 
+async function moduleOrder(frame) {
+  return frame.locator("section[data-module-id]").evaluateAll((sections) =>
+    sections.map((section) => section.dataset.moduleId),
+  );
+}
+
 async function launchPage(t, viewport, fn) {
   const browser = await chromium.launch();
   t.after(() => browser.close());
@@ -396,21 +408,28 @@ test("standalone HTML blocks navigation and permissive inner CSP", async (t) => 
   });
 });
 
-test("standalone HTML keeps active diagram state across unrelated polling refresh", async (t) => {
+test("standalone HTML refresh keeps diagram state, module order, and updated chrome", async (t) => {
   await launchPage(t, { width: 390, height: 820 }, async (page) => {
     page.setDefaultTimeout(15_000);
     const sessionId = randomUUID();
     const earlier = standaloneModule("first", "Earlier");
-    const counter = standaloneModule("html", "Counter");
+    const middle = { id: "middle", type: "text", content: { rawText: "Between." }, knowledgeSourceRefs: [], attempts: [] };
+    const counter = standaloneModule("html", "Counter", interactiveDocument, "Tap before refresh.");
     const tail = { id: "tail", type: "text", content: { rawText: "Later reading." }, knowledgeSourceRefs: [], attempts: [] };
+    const continuedIds = [earlier.id, middle.id, counter.id, tail.id];
     const forward = async (request) => {
       assert.equal(request.name, "show_session");
       return {
         content: [],
         structuredContent: {
           sessionId,
-          modules: [earlier, counter, { ...tail, content: { rawText: "Later reading (refreshed)." } }],
-          continuedModuleIds: [earlier.id, counter.id],
+          modules: [
+            earlier,
+            middle,
+            { ...counter, content: { ...counter.content, description: "Caption after refresh." } },
+            { ...tail, content: { rawText: "Later reading (refreshed)." } },
+          ],
+          continuedModuleIds: continuedIds,
           notes: [{
             id: "note", moduleId: tail.id, field: "text", start: 0, end: 5, quote: "Later",
             unread: false, messages: [{ id: "reply", author: "agent", body: "Unrelated update." }],
@@ -421,12 +440,7 @@ test("standalone HTML keeps active diagram state across unrelated polling refres
     };
     const frame = await mountActivity(page, await buildWidget(), {}, {
       content: [],
-      structuredContent: {
-        sessionId,
-        modules: [earlier, counter, tail],
-        continuedModuleIds: [earlier.id, counter.id],
-        notes: [],
-      },
+      structuredContent: { sessionId, modules: [earlier, middle, counter, tail], continuedModuleIds: continuedIds, notes: [] },
       _meta: { polling: true, ...widgetMeta },
     }, forward);
     const graphic = documentGraphic(frame, "Counter");
@@ -437,9 +451,46 @@ test("standalone HTML keeps active diagram state across unrelated polling refres
     await graphic.getByRole("button", { name: "Add one" }).press("Enter");
     assert.equal(await graphic.locator("#o").textContent(), "2");
     await refreshDone;
+    assert.deepEqual(await moduleOrder(frame), [earlier.id, middle.id, counter.id, tail.id]);
     assert.equal(await graphic.locator("#o").textContent(), "2");
+    await frame.getByText("Caption after refresh.", { exact: true }).waitFor();
     assert.equal(await documentGraphic(frame, "Earlier").locator("#o").textContent(), "0");
     const handleAfter = await outer.elementHandle();
     assert.equal(await handleBefore?.evaluate((el, after) => el === after, handleAfter), true);
+  });
+});
+
+test("standalone HTML remounts when saved document html changes", async (t) => {
+  await launchPage(t, { width: 390, height: 820 }, async (page) => {
+    page.setDefaultTimeout(15_000);
+    const sessionId = randomUUID();
+    const counter = standaloneModule("html", "Counter");
+    const forward = async (request) => {
+      assert.equal(request.name, "show_session");
+      return {
+        content: [],
+        structuredContent: {
+          sessionId,
+          modules: [{ ...counter, content: { ...counter.content, html: interactiveDocumentV2 } }],
+          continuedModuleIds: [counter.id],
+          notes: [],
+        },
+        _meta: { version: "2", ...widgetMeta },
+      };
+    };
+    const frame = await mountActivity(page, await buildWidget(), {}, {
+      content: [],
+      structuredContent: { sessionId, modules: [counter], continuedModuleIds: [counter.id], notes: [] },
+      _meta: { polling: true, ...widgetMeta },
+    }, forward);
+    const graphic = documentGraphic(frame, "Counter");
+    await graphic.getByRole("button", { name: "Add one" }).press("Enter");
+    await graphic.getByRole("button", { name: "Add one" }).press("Enter");
+    assert.equal(await graphic.locator("#o").textContent(), "2");
+    const handleBefore = await frame.locator('iframe[title="Counter"]').elementHandle();
+    await graphic.getByRole("button", { name: "Add two" }).waitFor({ timeout: 12_000 });
+    assert.equal(await graphic.locator("#o").textContent(), "0");
+    const handleAfter = await frame.locator('iframe[title="Counter"]').elementHandle();
+    assert.notEqual(await handleBefore?.evaluate((el, after) => el === after, handleAfter), true);
   });
 });
