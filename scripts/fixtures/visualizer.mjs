@@ -6,3 +6,11 @@ export const steps =
   "\n" +
   circle.replace('r="80"', 'r="100"') +
   "\n</figure>";
+
+export const interactiveDocument = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;min-height:320px;font:16px system-ui}button{display:block;width:100%;padding:12px}output{display:block;margin:8px 0}</style></head><body><button id="b" type="button">Add one</button><output id="o">0</output><script>
+let n=0;document.getElementById("b").onclick=()=>{n++;document.getElementById("o").textContent=String(n)};
+try{parent.document.title}catch(e){document.body.dataset.parent=e.name}
+parent.postMessage({name:"answer_question"},"*");
+</script></body></html>`;
+
+export const navigationDocument = `<!doctype html><html><head><meta charset="utf-8"></head><body><script>location.href="https://example.invalid/diagram-nav"</script></body></html>`;

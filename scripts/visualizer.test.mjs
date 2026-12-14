@@ -3,7 +3,11 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { buildWidget } from "./build-widget.mjs";
 import { mountActivity } from "./module-host.mjs";
-import { steps } from "./fixtures/visualizer.mjs";
+import { interactiveDocument, navigationDocument, steps } from "./fixtures/visualizer.mjs";
+
+function documentGraphic(frame, title) {
+  return frame.frameLocator(`iframe[title="${title}"]`).frameLocator("iframe");
+}
 
 async function assertLabelsVisible(graphic, aspect) {
   const metrics = await graphic.locator("svg").evaluate(svg => {
@@ -280,4 +284,133 @@ test("unsupported, declined and failed fullscreen requests keep diagrams usable 
   await expand.first().click();
   await frame.getByRole("button", { name: "Exit fullscreen" }).waitFor();
   assert.equal(requests, 3);
+});
+
+test("self-contained HTML document runs inline scripts without host access or outbound navigation", async (t) => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 390, height: 820 } });
+  const requests = [];
+  await page.route(/example\.invalid/, (route) => {
+    requests.push(route.request().url());
+    return route.abort();
+  });
+  const module = {
+    id: "html",
+    type: "visualizer",
+    content: {
+      title: "Counter",
+      description: "Tap to count.",
+      html: interactiveDocument,
+    },
+    knowledgeSourceRefs: [],
+    attempts: [],
+  };
+  const next = {
+    id: "next",
+    type: "text",
+    content: { rawText: "After the diagram" },
+    knowledgeSourceRefs: [],
+    attempts: [],
+  };
+  const calls = [];
+  const frame = await mountActivity(
+    page,
+    await buildWidget(),
+    {},
+    { content: [], structuredContent: { modules: [module, next] }, _meta: { noteWidgetKey: "a".repeat(64) } },
+    async (request) => {
+      calls.push(request);
+      return { structuredContent: { modules: [module] }, content: [] };
+    },
+  );
+  assert.equal(await frame.locator('iframe[title="Counter"]').getAttribute("sandbox"), "allow-scripts");
+  assert.equal(await frame.getByRole("slider").count(), 0);
+  const graphic = documentGraphic(frame, "Counter");
+  await graphic.getByRole("button", { name: "Add one" }).waitFor();
+  assert.equal(await graphic.locator("body").getAttribute("data-parent"), "SecurityError");
+  assert.deepEqual(requests, []);
+  assert.equal(calls.length, 0);
+  await graphic.getByRole("button", { name: "Add one" }).press("Enter");
+  assert.equal(await graphic.locator("#o").textContent(), "1");
+  assert.equal(calls.length, 0);
+  await frame.getByRole("button", { name: "Continue →" }).press("Enter");
+  await frame.getByText("After the diagram").waitFor();
+  assert.equal(calls.length, 1);
+});
+
+test("self-contained HTML blocks outbound navigation", async (t) => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  const requests = [];
+  await page.route(/example\.invalid/, (route) => {
+    requests.push(route.request().url());
+    return route.abort();
+  });
+  const module = {
+    id: "nav",
+    type: "visualizer",
+    content: { title: "Nav", description: "Blocked.", html: navigationDocument },
+    knowledgeSourceRefs: [],
+    attempts: [],
+  };
+  const frame = await mountActivity(
+    page,
+    await buildWidget(),
+    {},
+    { content: [], structuredContent: { modules: [module] }, _meta: {} },
+    () => {
+      throw Error("Navigation must not save progress.");
+    },
+  );
+  await frame.locator('iframe[title="Nav"]').waitFor();
+  await page.waitForTimeout(500);
+  assert.deepEqual(requests, []);
+});
+
+test("HTML diagram keeps interaction state across fullscreen", async (t) => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1080, height: 820 } });
+  await page.exposeFunction("requestDisplayMode", (mode) => ({ mode }));
+  const module = {
+    id: "html-fs",
+    type: "visualizer",
+    content: {
+      title: "Counter",
+      description: "Practice counting.",
+      html: interactiveDocument,
+    },
+    knowledgeSourceRefs: [],
+    attempts: [],
+  };
+  const frame = await mountActivity(
+    page,
+    await buildWidget(),
+    {},
+    {
+      content: [],
+      structuredContent: { modules: [module], continuedModuleIds: [module.id] },
+      _meta: { noteWidgetKey: "a".repeat(64) },
+    },
+    () => {
+      throw Error("Fullscreen must not save progress.");
+    },
+    undefined,
+    { displayMode: "inline", availableDisplayModes: ["inline", "fullscreen"] },
+  );
+  const graphic = documentGraphic(frame, "Counter");
+  const button = graphic.getByRole("button", { name: "Add one" });
+  await button.press("Enter");
+  await button.press("Enter");
+  assert.equal(await graphic.locator("#o").textContent(), "2");
+  await frame.getByRole("button", { name: "Expand diagram", exact: true }).press("Enter");
+  await frame.getByRole("button", { name: "Exit fullscreen", exact: true }).waitFor();
+  assert.equal(await graphic.locator("#o").textContent(), "2");
+  await button.press("Space");
+  assert.equal(await graphic.locator("#o").textContent(), "3");
+  await frame.getByRole("button", { name: "Exit fullscreen", exact: true }).press("Enter");
+  await frame.getByRole("button", { name: "Expand diagram", exact: true }).waitFor();
+  assert.equal(await graphic.locator("#o").textContent(), "3");
 });

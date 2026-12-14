@@ -1,6 +1,19 @@
-import { visualizerSteps } from "./visualizer.js";
+import { visualizerDocument, visualizerSteps } from "./visualizer.js";
 
 const diagramFont = "16px system-ui";
+const documentCsp =
+  "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-src 'none'; base-uri 'none'; form-action 'none'";
+
+function escapeSrcdoc(html: string) {
+  return html.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
+}
+
+function trustedDocumentFrame(html: string) {
+  return (
+    `<!doctype html><meta charset=utf-8><meta http-equiv="Content-Security-Policy" content="${documentCsp}">` +
+    `<iframe sandbox="allow-scripts" referrerpolicy="no-referrer" srcdoc="${escapeSrcdoc(html)}" style="display:block;border:0;width:100%;height:100%"></iframe>`
+  );
+}
 
 // The scriptless frame has an opaque origin. Measure the validated step using
 // its own font in an isolated layout tree before passing it to the frame.
@@ -53,17 +66,24 @@ export function visualizer(
 ) {
   const container = document.createElement("div");
   container.className = "visualizer";
+  const frame = document.createElement("iframe");
+  frame.title = content.title;
+  frame.referrerPolicy = "no-referrer";
+  frame.tabIndex = -1;
+  const standalone = visualizerDocument(content.html);
+  if (standalone) {
+    frame.setAttribute("sandbox", "allow-scripts");
+    frame.srcdoc = trustedDocumentFrame(standalone);
+    container.append(frame);
+    return container;
+  }
   let steps: string[];
   try {
     steps = visualizerSteps(content.html);
   } catch {
     return container;
   }
-  const frame = document.createElement("iframe");
-  frame.title = content.title;
   frame.setAttribute("sandbox", "");
-  frame.referrerPolicy = "no-referrer";
-  frame.tabIndex = -1;
   const show = (index: number) => {
     frame.srcdoc =
       `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><style>:root{color-scheme:light dark}body{margin:0;font:${diagramFont}}svg{display:block;width:100%;height:100vh}svg:where(:not([fill])){fill:currentColor}.c-blue{fill:#377ec0}@media(prefers-reduced-motion:no-preference){svg{animation:appear .18s ease-out}@keyframes appear{from{opacity:.5}}}</style>` +

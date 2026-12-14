@@ -1,6 +1,6 @@
 import { continuationInstructions, pollingInstructions } from "./tutoring.js";
 import { referenceSavedText } from "./saved-module.js";
-import { visualizerSteps } from "./visualizer.js";
+import { visualizerDocument, visualizerSteps } from "./visualizer.js";
 import { BlobPreconditionFailedError } from "@vercel/blob";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
@@ -52,9 +52,10 @@ const draft = z.discriminatedUnion("type", [
     content: z.object({
       title: text(160),
       description: text(6000),
-      html: z.string().max(32768).describe('A single SVG or self-contained <figure> with 1–24 <svg viewBox="0 0 200 100"> steps. Use only g, title, desc, text, circle, line and rect inside SVG. Use numeric geometry and hex or currentColor paints. For a short causal loop, default to one SVG unless the learner asks for an interactive or step-by-step diagram. Use short, source-specific labels, e.g. <svg viewBox="0 0 340 90"><text x="8" y="25">A → B → C</text><text x="8" y="60">C → D → back to A</text></svg>. Use a tight viewBox with padding and short labels that fit at phone width. Put prose in description. For quantitative comparisons, use a shared scale or label values directly. Omit text-anchor, style, transforms, paths, markers and defs. Multiple SVGs enable a step slider.').refine(value => {
-        try { visualizerSteps(value); return true; } catch { return false; }
-      }, "Supply one simple SVG or a figure of up to 24 SVG steps within 32 KiB; use numeric geometry and inline hex paints."),
+      html: z.string().max(32768).describe('Either one complete self-contained <!doctype html> document (32 KiB, inline styles and scripts only) sized for a frame about 302–582px wide and 320px tall with every label readable, using only supplied facts; or legacy SVG as below. Put prose in description. Legacy: a single SVG or <figure> with 1–24 <svg viewBox="0 0 200 100"> steps using g, title, desc, text, circle, line and rect, numeric geometry and hex or currentColor paints; multiple SVGs enable a step slider.').refine(value => {
+        try { visualizerSteps(value); return true; } catch { /* SVG path */ }
+        try { return visualizerDocument(value) !== undefined; } catch { return false; }
+      }, "Supply one <!doctype html> document or one simple SVG or figure of up to 24 SVG steps within 32 KiB."),
     }),
     knowledgeSourceRefs: refs,
   }),
