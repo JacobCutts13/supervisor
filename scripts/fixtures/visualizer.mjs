@@ -31,3 +31,5 @@ function step(d){const p=pane();p.style.height=Math.max(60,parseFloat(getCompute
 document.getElementById("grow").onclick=()=>step(48);
 document.getElementById("shrink").onclick=()=>step(-48);
 </script></body></html>`;
+
+export const detailsCollapseDocument = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;font:16px system-ui;padding:12px}details{border:1px solid #ccc;border-radius:8px;padding:8px}summary{cursor:pointer;font-weight:600}.grid{height:180px;margin-top:8px;background:linear-gradient(#377ec033,#377ec066)}</style></head><body><p>Latency grid collapsed vs expanded.</p><details class="grid-details"><summary>Show latency grid</summary><div class="grid" aria-hidden="true"></div></details></body></html>`;

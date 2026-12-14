@@ -5,6 +5,7 @@ import { buildWidget } from "./build-widget.mjs";
 import { mountActivity } from "./module-host.mjs";
 import { randomUUID } from "node:crypto";
 import {
+  detailsCollapseDocument,
   growingDocument,
   interactiveDocument,
   interactiveDocumentV2,
@@ -523,6 +524,48 @@ test("standalone HTML auto height grows shrinks and ignores stale messages", asy
       window.postMessage({ source: "__supervisorDiagramHeight__", height: 6000 }, "*");
     });
     assert.ok(Math.abs((await outer.boundingBox()).height - beforeStale) < 2);
+  });
+});
+
+test("standalone HTML auto height shrinks when details collapses", async (t) => {
+  await launchPage(t, { width: 400, height: 850 }, async (page) => {
+    const module = standaloneModule("tail", "Tail", detailsCollapseDocument, "Toggle details.");
+    const frame = await mountActivity(page, await buildWidget(), {}, {
+      content: [],
+      structuredContent: { modules: [module], continuedModuleIds: [module.id] },
+      _meta: widgetMeta,
+    }, () => { throw Error("Unexpected save."); });
+    const outer = frame.locator('iframe[title="Tail"]');
+    const graphic = documentGraphic(frame, "Tail");
+    const collapsed = (await waitStandaloneFit(frame, "Tail")).height;
+    const waitOuterHeight = async (target, mode = "min") => outer.evaluate(
+      (el, [value, mode]) => new Promise((resolve, reject) => {
+        const start = performance.now();
+        const tick = () => {
+          const height = el.getBoundingClientRect().height;
+          const done = mode === "min" ? height >= value : height <= value;
+          if (done) resolve();
+          else if (performance.now() - start > 4000) reject(new Error("height timeout"));
+          else requestAnimationFrame(tick);
+        };
+        tick();
+      }),
+      [target, mode],
+    );
+    await graphic.locator("summary").press("Enter");
+    await waitOuterHeight(collapsed + 40);
+    const expanded = (await outer.boundingBox()).height;
+    assert.ok(expanded > collapsed + 40);
+    await graphic.locator("summary").press("Enter");
+    await waitOuterHeight(collapsed + 8, "max");
+    const afterCollapse = (await outer.boundingBox()).height;
+    assert.ok(afterCollapse <= collapsed + 8);
+    const inner = await graphic.locator("html").evaluate((html) => ({
+      body: html.ownerDocument.body.scrollHeight,
+      doc: html.scrollHeight,
+      view: html.clientHeight,
+    }));
+    assert.ok(inner.body + 24 >= inner.view - 1 || inner.doc - inner.view <= 8);
   });
 });
 

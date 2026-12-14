@@ -54,51 +54,48 @@ function diagramHeightReporterScript() {
   return `<script>
 (function () {
   var marker = ${JSON.stringify(diagramHeightSource)};
+  var cap = ${diagramHeightMax};
+  var floor = ${diagramHeightMin};
   var html = document.documentElement;
   var body = document.body;
-
-  function measure() {
-    html.style.overflow = "hidden";
-    html.style.minHeight = "0";
-    html.style.height = "auto";
-    if (!body) return Math.ceil(html.scrollHeight);
-    body.style.overflow = "hidden";
-    body.style.minHeight = "0";
-    body.style.height = "auto";
-    var style = getComputedStyle(body);
-    var margins = parseFloat(style.marginTop) + parseFloat(style.marginBottom);
-    var docScroll = html.scrollHeight;
-    var bodyScroll = body.scrollHeight + margins;
-    return Math.ceil(Math.max(docScroll, bodyScroll));
-  }
-
   var posted = -1;
   var timer = 0;
-  var lastWidth = window.innerWidth;
-  var settling = 0;
+  var expanded = false;
 
-  function publish(height) {
-    if (posted < 0 && height <= ${diagramHeightMin + 1}) return;
-    if (posted > ${diagramHeightMin + 32} && height <= ${diagramHeightMin + 1}) return;
-    if (Math.abs(height - posted) < 1) {
-      settleLayout();
-      return;
-    }
-    posted = height;
-    parent.postMessage({ source: marker, height: height }, "*");
-    settleLayout();
+  function bodyScrollHeight() {
+    if (!body) return 0;
+    var style = getComputedStyle(body);
+    return body.scrollHeight + parseFloat(style.marginTop) + parseFloat(style.marginBottom);
   }
 
-  function settleLayout() {
-    clearTimeout(settling);
-    settling = setTimeout(function () {
-      settling = 0;
-      var overflow = document.documentElement.scrollHeight - window.innerHeight;
-      if (overflow <= 1) return;
-      var next = measure();
-      if (next > posted + 1) publish(next);
-      else settleLayout();
-    }, 32);
+  function measure() {
+    html.style.minHeight = "0";
+    html.style.height = "auto";
+    if (body) {
+      body.style.minHeight = "0";
+      body.style.height = "auto";
+    }
+    if (!body) return Math.ceil(html.scrollHeight);
+    var bodyHeight = bodyScrollHeight();
+    var docHeight = html.scrollHeight;
+    var viewHeight = window.innerHeight;
+    if (bodyHeight + 1 < docHeight && Math.abs(docHeight - viewHeight) <= 1) return Math.ceil(bodyHeight);
+    return Math.ceil(Math.max(docHeight, bodyHeight));
+  }
+
+  function applyOverflow(height) {
+    var scroll = expanded || height >= cap;
+    var mode = scroll ? "auto" : "hidden";
+    html.style.overflow = mode;
+    if (body) body.style.overflow = mode;
+  }
+
+  function publish(raw) {
+    var height = Math.min(cap, Math.max(floor, Math.ceil(raw)));
+    applyOverflow(height);
+    if (Math.abs(height - posted) < 1) return;
+    posted = height;
+    parent.postMessage({ source: marker, height: height }, "*");
   }
 
   function reportSoon() {
@@ -109,29 +106,18 @@ function diagramHeightReporterScript() {
     }, 0);
   }
 
-  function report() {
-    if (Math.abs(window.innerWidth - lastWidth) > 1) {
-      lastWidth = window.innerWidth;
-      posted = -1;
-    }
-    reportSoon();
-  }
-
-  var observer = new ResizeObserver(function () {
-    report();
-  });
-  observer.observe(html);
-  if (body) observer.observe(body);
+  new ResizeObserver(reportSoon).observe(html);
+  if (body) new ResizeObserver(reportSoon).observe(body);
   window.addEventListener("message", function (event) {
     if (event.source !== parent || !event.data || event.data.source !== marker) return;
-    if (event.data.request === "remeasure") {
-      posted = -1;
-      report();
+    if ("expanded" in event.data) {
+      expanded = !!event.data.expanded;
+      applyOverflow(posted < 0 ? measure() : posted);
+      reportSoon();
     }
   });
-  window.addEventListener("load", report);
-  if (document.readyState === "complete") report();
-  else report();
+  window.addEventListener("load", reportSoon);
+  reportSoon();
 })();
 <\/script>`;
 }
@@ -145,7 +131,6 @@ function diagramHeightShellScript() {
   var contentHeight = ${diagramHeightMin};
   var expanded = false;
   var reported = -1;
-  var ready = false;
 
   function clamp(value) {
     return Math.min(${diagramHeightMax}, Math.max(${diagramHeightMin}, Math.ceil(value)));
@@ -157,13 +142,18 @@ function diagramHeightShellScript() {
     parent.postMessage({ source: marker, height: height }, "*");
   }
 
+  function tellInnerFullscreen(on) {
+    inner.contentWindow?.postMessage({ source: marker, expanded: on }, "*");
+  }
+
   function syncLayout(force) {
-    if (!ready && !expanded) return;
     if (expanded) {
       inner.style.height = "100%";
+      tellInnerFullscreen(true);
       notifyParent(window.innerHeight, true);
       return;
     }
+    tellInnerFullscreen(false);
     var height = clamp(contentHeight);
     inner.style.height = height + "px";
     notifyParent(height, force);
@@ -177,18 +167,12 @@ function diagramHeightShellScript() {
     }
     if (event.source !== inner.contentWindow || !event.data || event.data.source !== marker) return;
     if (typeof event.data.height !== "number" || !Number.isFinite(event.data.height)) return;
-    var next = clamp(event.data.height);
-    if (ready && contentHeight > ${diagramHeightMin + 32} && next <= ${diagramHeightMin + 1}) return;
-    ready = true;
-    contentHeight = next;
+    contentHeight = clamp(event.data.height);
     syncLayout(false);
   });
 
   window.addEventListener("resize", function () {
     reported = -1;
-    if (!expanded && inner.contentWindow) {
-      inner.contentWindow.postMessage({ source: marker, request: "remeasure" }, "*");
-    }
     syncLayout(true);
   });
 })();
@@ -206,7 +190,7 @@ function injectHeightReporter(html: string) {
 function trustedDocumentFrame(html: string) {
   return (
     `<!doctype html><meta charset=utf-8><meta http-equiv="Content-Security-Policy" content="${documentCsp}">` +
-    `<style>html,body{margin:0;padding:0;overflow:hidden}iframe{display:block;border:0;width:100%;overflow:hidden}</style>` +
+    `<style>html,body{margin:0;padding:0}iframe{display:block;border:0;width:100%}</style>` +
     `<iframe sandbox="allow-scripts" referrerpolicy="no-referrer" srcdoc="${escapeSrcdoc(injectHeightReporter(html))}" style="display:block;border:0;width:100%;height:${diagramHeightMin}px"></iframe>` +
     diagramHeightShellScript()
   );
