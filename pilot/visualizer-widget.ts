@@ -69,7 +69,12 @@ export function visualizer(
   const frame = document.createElement("iframe");
   frame.title = content.title;
   frame.referrerPolicy = "no-referrer";
-  const standalone = visualizerDocument(content.html);
+  let standalone: string | undefined;
+  try {
+    standalone = visualizerDocument(content.html);
+  } catch {
+    standalone = undefined;
+  }
   if (standalone) {
     frame.setAttribute("sandbox", "allow-scripts");
     frame.className = "standalone-document";

@@ -23,6 +23,59 @@ export function mountModules(
 ) {
   const messaging = moduleMessaging(app);
   const visualSteps = new Map<string, number>();
+  const pinnedStandaloneArticles = new Map<string, HTMLElement>();
+
+  function pinStandaloneArticles() {
+    pinnedStandaloneArticles.clear();
+    for (const article of root.querySelectorAll<HTMLElement>("article")) {
+      const moduleId = article.querySelector("[data-module-id]")?.getAttribute("data-module-id");
+      if (!moduleId) continue;
+      const mod = modules.find((m) => m.id === moduleId);
+      if (mod?.type !== "visualizer") continue;
+      let html: string | undefined;
+      try {
+        html = visualizerDocument(mod.content.html);
+      } catch {
+        continue;
+      }
+      if (!html || html !== mod.content.html) continue;
+      if (!article.querySelector(".visualizer[data-standalone-document]")) continue;
+      pinnedStandaloneArticles.set(moduleId, article);
+    }
+  }
+
+  function patchStandaloneArticle(article: HTMLElement, module: PresentedModule & { type: "visualizer" }) {
+    const heading = article.querySelector("h2 span");
+    if (heading) heading.textContent = module.content.title;
+    const description = article.querySelector<HTMLElement>(`section[data-module-id="${CSS.escape(module.id)}"] > div > div`);
+    if (description) {
+      description.textContent = module.content.description;
+      passage(description, module.id, "text");
+    }
+    const diagram = article.querySelector<HTMLButtonElement>("button[data-diagram]");
+    if (diagram) {
+      diagram.dataset.diagram = module.id;
+      diagram.onclick = () => void toggleDiagram(module.id);
+    }
+    const card = article.querySelector<HTMLElement>(`section[data-module-id="${CSS.escape(module.id)}"]`);
+    card?.querySelectorAll("footer").forEach((footer) => footer.remove());
+    const notice = notices.get(module.id);
+    if (notice && card) {
+      const message = document.createElement("footer");
+      message.setAttribute("role", "status");
+      message.dataset.progressStatus = "true";
+      const detail = document.createElement("span");
+      detail.textContent = notice;
+      message.append(detail);
+      card.append(message);
+    }
+    if (card && continued.has(module.id) && progressRetries.has(module.id)) {
+      button("Retry saving progress", card, () => { void progressRetries.get(module.id)?.(); }).dataset.progressRetry = "true";
+    }
+    const citationHost = (description ?? article.querySelector("h2 span")) as HTMLElement | null;
+    citationHost?.nextElementSibling?.classList.contains("citations") && citationHost.nextElementSibling.remove();
+    citationHost?.after(citations(app, module.knowledgeSourceRefs, evidencePreviews.get(module.id), evidenceUrls.get(module.id)));
+  }
   let selectedDiagram: string | undefined;
   let fullscreen = false;
   let requestingMode = false;
@@ -454,20 +507,9 @@ export function mountModules(
       retained = editor?.closest("article") ?? window.getSelection()?.anchorNode?.parentElement?.closest("article") ?? null;
       if (!retained) return;
 
-    } else if (refresh) {
-      for (const article of root.querySelectorAll<HTMLElement>("article")) {
-        const moduleId = article.querySelector("[data-module-id]")?.getAttribute("data-module-id");
-        const mod = moduleId ? modules.find((m) => m.id === moduleId) : undefined;
-        if (
-          mod?.type === "visualizer" &&
-          visualizerDocument(mod.content.html) &&
-          article.querySelector(".visualizer[data-standalone-document]")
-        ) {
-          retained = article;
-          break;
-        }
-      }
     }
+    if (refresh) pinStandaloneArticles();
+    else pinnedStandaloneArticles.clear();
     if (!retained && deferredRender !== undefined) clearTimeout(deferredRender);
     if (!retained) deferredRender = undefined;
     const active = document.hasFocus() ? document.activeElement : null;
@@ -514,6 +556,11 @@ export function mountModules(
         contents.append(document.createComment("Retain the active passage"));
         continue;
       }
+      const pinnedArticle = pinnedStandaloneArticles.get(module.id);
+      if (pinnedArticle && module.type === "visualizer") {
+        patchStandaloneArticle(pinnedArticle, module);
+        continue;
+      }
       const card = document.createElement("section");
       card.dataset.moduleId = module.id;
       card.tabIndex = -1;
@@ -548,14 +595,17 @@ export function mountModules(
       status.setAttribute("role", "status");
       if (reading) {
         if (module.type === "visualizer") {
-          const diagram = visualizer(module.content, visualSteps.get(module.id) ?? 0, step => visualSteps.set(module.id, step));
+          const diagram = visualizer(module.content, visualSteps.get(module.id) ?? 0, (step) => visualSteps.set(module.id, step));
           if (diagram.childElementCount) {
-            const control = document.createElement("button");
-            control.type = "button";
+            let control = diagram.querySelector<HTMLButtonElement>("button[data-diagram]");
+            if (!control) {
+              control = document.createElement("button");
+              control.type = "button";
+              control.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7"/></svg>';
+              diagram.prepend(control);
+            }
             control.dataset.diagram = module.id;
-            control.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7"/></svg>';
             control.onclick = () => void toggleDiagram(module.id);
-            diagram.prepend(control);
           }
           card.append(diagram);
         }
@@ -818,7 +868,11 @@ export function mountModules(
       }
       citationPassage.after(citations(app, module.knowledgeSourceRefs, evidencePreviews.get(module.id), evidenceUrls.get(module.id)));
     }
-    for (const child of Array.from(root.childNodes)) if (child !== retained && child !== lessonProgress) child.remove();
+    const pinnedNodes = new Set(pinnedStandaloneArticles.values());
+    for (const child of Array.from(root.childNodes)) {
+      if (child === retained || child === lessonProgress || pinnedNodes.has(child as HTMLElement)) continue;
+      child.remove();
+    }
     if (lessonProgress.textContent !== progressText) lessonProgress.textContent = progressText;
     if (retained) {
       // Never detach the passage holding a selection or the open note composer.

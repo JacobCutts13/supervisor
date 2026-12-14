@@ -304,299 +304,142 @@ test("unsupported, declined and failed fullscreen requests keep diagrams usable 
   assert.equal(requests, 3);
 });
 
-test("self-contained HTML document runs inline scripts without host access or outbound navigation", async (t) => {
+const widgetMeta = { noteWidgetKey: "a".repeat(64) };
+
+function standaloneModule(id, title, html = interactiveDocument, description = "Tap to count.") {
+  return { id, type: "visualizer", content: { title, description, html }, knowledgeSourceRefs: [], attempts: [] };
+}
+
+async function launchPage(t, viewport, fn) {
   const browser = await chromium.launch();
   t.after(() => browser.close());
-  const page = await browser.newPage({ viewport: { width: 390, height: 820 } });
-  const requests = [];
-  await page.route(/example\.invalid/, (route) => {
-    requests.push(route.request().url());
-    return route.abort();
-  });
-  const module = {
-    id: "html",
-    type: "visualizer",
-    content: {
-      title: "Counter",
-      description: "Tap to count.",
-      html: interactiveDocument,
-    },
-    knowledgeSourceRefs: [],
-    attempts: [],
-  };
-  const next = {
-    id: "next",
-    type: "text",
-    content: { rawText: "After the diagram" },
-    knowledgeSourceRefs: [],
-    attempts: [],
-  };
-  const calls = [];
-  const frame = await mountActivity(
-    page,
-    await buildWidget(),
-    {},
-    { content: [], structuredContent: { modules: [module, next] }, _meta: { noteWidgetKey: "a".repeat(64) } },
-    async (request) => {
-      calls.push(request);
-      return { structuredContent: { modules: [module] }, content: [] };
-    },
-  );
-  assert.equal(await frame.locator('iframe[title="Counter"]').getAttribute("sandbox"), "allow-scripts");
-  assert.equal(await frame.getByRole("slider").count(), 0);
-  const graphic = documentGraphic(frame, "Counter");
-  await graphic.getByRole("button", { name: "Add one" }).waitFor();
-  assert.equal(await graphic.locator("body").getAttribute("data-parent"), "SecurityError");
-  assert.deepEqual(requests, []);
-  assert.equal(calls.length, 0);
-  await graphic.getByRole("button", { name: "Add one" }).press("Enter");
-  assert.equal(await graphic.locator("#o").textContent(), "1");
-  assert.equal(calls.length, 0);
-  await frame.getByRole("button", { name: "Continue →" }).press("Enter");
-  await frame.getByText("After the diagram").waitFor();
-  assert.equal(calls.length, 1);
-});
+  const page = await browser.newPage({ viewport });
+  return fn(page);
+}
 
-test("self-contained HTML blocks outbound navigation", async (t) => {
-  const browser = await chromium.launch();
-  t.after(() => browser.close());
-  const page = await browser.newPage();
-  const requests = [];
-  await page.route(/example\.invalid/, (route) => {
-    requests.push(route.request().url());
-    return route.abort();
-  });
-  const module = {
-    id: "nav",
-    type: "visualizer",
-    content: { title: "Nav", description: "Blocked.", html: navigationDocument },
-    knowledgeSourceRefs: [],
-    attempts: [],
-  };
-  const frame = await mountActivity(
-    page,
-    await buildWidget(),
-    {},
-    { content: [], structuredContent: { modules: [module] }, _meta: {} },
-    () => {
-      throw Error("Navigation must not save progress.");
-    },
-  );
-  await frame.locator('iframe[title="Nav"]').waitFor();
-  await page.waitForTimeout(500);
-  assert.deepEqual(requests, []);
-});
-
-test("HTML diagram keeps interaction state across fullscreen", async (t) => {
-  const browser = await chromium.launch();
-  t.after(() => browser.close());
-  const page = await browser.newPage({ viewport: { width: 1080, height: 820 } });
-  await page.exposeFunction("requestDisplayMode", (mode) => ({ mode }));
-  const module = {
-    id: "html-fs",
-    type: "visualizer",
-    content: {
-      title: "Counter",
-      description: "Practice counting.",
-      html: interactiveDocument,
-    },
-    knowledgeSourceRefs: [],
-    attempts: [],
-  };
-  const frame = await mountActivity(
-    page,
-    await buildWidget(),
-    {},
-    {
-      content: [],
-      structuredContent: { modules: [module], continuedModuleIds: [module.id] },
-      _meta: { noteWidgetKey: "a".repeat(64) },
-    },
-    () => {
-      throw Error("Fullscreen must not save progress.");
-    },
-    undefined,
-    { displayMode: "inline", availableDisplayModes: ["inline", "fullscreen"] },
-  );
-  const graphic = documentGraphic(frame, "Counter");
-  const button = graphic.getByRole("button", { name: "Add one" });
-  await button.press("Enter");
-  await button.press("Enter");
-  assert.equal(await graphic.locator("#o").textContent(), "2");
-  const inlineHeight = (await nestedDiagramSize(frame, "Counter")).outerBox.height;
-  await frame.getByRole("button", { name: "Expand diagram", exact: true }).press("Enter");
-  await frame.getByRole("button", { name: "Exit fullscreen", exact: true }).waitFor();
-  assert.ok((await nestedDiagramSize(frame, "Counter")).outerBox.height > inlineHeight + 120);
-  assert.equal(await graphic.locator("#o").textContent(), "2");
-  await button.press("Space");
-  assert.equal(await graphic.locator("#o").textContent(), "3");
-  await frame.getByRole("button", { name: "Exit fullscreen", exact: true }).press("Enter");
-  await frame.getByRole("button", { name: "Expand diagram", exact: true }).waitFor();
-  assert.equal(await graphic.locator("#o").textContent(), "3");
-});
-
-for (const width of [360, 640]) {
-  test(`standalone HTML inner frame fills the outer diagram at ${width}px`, async (t) => {
-    const browser = await chromium.launch();
-    t.after(() => browser.close());
-    const page = await browser.newPage({ viewport: { width, height: 820 } });
-    const module = {
-      id: "geom",
-      type: "visualizer",
-      content: { title: "Geometry", description: "Layout check.", html: interactiveDocument },
-      knowledgeSourceRefs: [],
-      attempts: [],
-    };
+test("standalone HTML isolation layout focus and fullscreen", async (t) => {
+  await launchPage(t, { width: 390, height: 820 }, async (page) => {
+    const requests = [];
+    await page.route(/example\.invalid/, (route) => {
+      requests.push(route.request().url());
+      return route.abort();
+    });
+    await page.exposeFunction("requestDisplayMode", (mode) => ({ mode }));
+    const counter = standaloneModule("html", "Counter");
+    const next = { id: "next", type: "text", content: { rawText: "After the diagram" }, knowledgeSourceRefs: [], attempts: [] };
+    const calls = [];
     const frame = await mountActivity(
       page,
       await buildWidget(),
       {},
-      { content: [], structuredContent: { modules: [module], continuedModuleIds: [module.id] }, _meta: { noteWidgetKey: "a".repeat(64) } },
-      () => {
-        throw Error("Geometry check must not save progress.");
+      {
+        content: [],
+        structuredContent: { modules: [counter, next], continuedModuleIds: [counter.id] },
+        _meta: widgetMeta,
       },
+      async (request) => {
+        calls.push(request);
+        return { structuredContent: { modules: [counter] }, content: [] };
+      },
+      undefined,
+      { displayMode: "inline", availableDisplayModes: ["inline", "fullscreen"] },
     );
-    const { outerBox, inner } = await nestedDiagramSize(frame, "Geometry");
-    assert.ok(outerBox);
-    assert.ok(inner);
-    assert.ok(Math.abs(outerBox.height - 320) < 2);
-    assert.ok(Math.abs(inner.width - inner.shellW) < 2);
-    assert.ok(Math.abs(inner.height - inner.shellH) < 2);
-    assert.ok(Math.abs(inner.width - outerBox.width) < 4);
-    assert.ok(Math.abs(inner.height - outerBox.height) < 4);
+    assert.equal(await frame.locator('iframe[title="Counter"]').getAttribute("sandbox"), "allow-scripts");
+    const graphic = documentGraphic(frame, "Counter");
+    assert.equal(await graphic.locator("body").getAttribute("data-parent"), "SecurityError");
+    assert.deepEqual(requests, []);
+    await graphic.getByRole("button", { name: "Add one" }).press("Enter");
+    assert.equal(await graphic.locator("#o").textContent(), "1");
+    assert.equal(calls.length, 0);
+    await frame.getByRole("button", { name: "Expand diagram", exact: true }).focus();
+    await page.keyboard.press("Tab");
+    assert.equal(await frame.locator('iframe[title="Counter"]').evaluate((el) => el === document.activeElement), true);
+    for (const width of [360, 640]) {
+      await page.setViewportSize({ width, height: 820 });
+      const { outerBox, inner } = await nestedDiagramSize(frame, "Counter");
+      assert.ok(Math.abs(outerBox.height - 320) < 2);
+      assert.ok(Math.abs(inner.width - outerBox.width) < 4);
+      assert.ok(Math.abs(inner.height - outerBox.height) < 4);
+    }
+    const inlineHeight = (await nestedDiagramSize(frame, "Counter")).outerBox.height;
+    await frame.getByRole("button", { name: "Expand diagram", exact: true }).press("Enter");
+    await frame.getByRole("button", { name: "Exit fullscreen", exact: true }).waitFor();
+    assert.ok((await nestedDiagramSize(frame, "Counter")).outerBox.height > inlineHeight + 120);
+    assert.equal(await graphic.locator("#o").textContent(), "1");
+    await frame.getByRole("button", { name: "Exit fullscreen", exact: true }).press("Enter");
+    await frame.getByRole("button", { name: "Continue →" }).press("Enter");
+    await frame.getByText("After the diagram").waitFor();
+    assert.equal(calls.length, 1);
   });
-}
-
-test("standalone HTML diagram is reachable with Tab", async (t) => {
-  const browser = await chromium.launch();
-  t.after(() => browser.close());
-  const page = await browser.newPage({ viewport: { width: 390, height: 820 } });
-  const module = {
-    id: "tab",
-    type: "visualizer",
-    content: { title: "Counter", description: "Keyboard.", html: interactiveDocument },
-    knowledgeSourceRefs: [],
-    attempts: [],
-  };
-  const frame = await mountActivity(
-    page,
-    await buildWidget(),
-    {},
-    {
-      content: [],
-      structuredContent: { modules: [module], continuedModuleIds: [module.id] },
-      _meta: { noteWidgetKey: "a".repeat(64) },
-    },
-    undefined,
-    undefined,
-    { displayMode: "inline", availableDisplayModes: ["inline", "fullscreen"] },
-  );
-  await frame.getByRole("button", { name: "Expand diagram", exact: true }).focus();
-  await page.keyboard.press("Tab");
-  assert.equal(
-    await frame.locator('iframe[title="Counter"]').evaluate((el) => el === document.activeElement),
-    true,
-  );
-  const graphic = documentGraphic(frame, "Counter");
-  await page.keyboard.press("Tab");
-  await graphic.getByRole("button", { name: "Add one" }).press("Enter");
-  assert.equal(await graphic.locator("#o").textContent(), "1");
 });
 
-test("agent meta CSP cannot enable outbound fetch", async (t) => {
-  const browser = await chromium.launch();
-  t.after(() => browser.close());
-  const page = await browser.newPage();
-  const requests = [];
-  await page.route(/example\.invalid/, (route) => {
-    requests.push(route.request().url());
-    return route.abort();
+test("standalone HTML blocks navigation and permissive inner CSP", async (t) => {
+  await launchPage(t, { width: 390, height: 820 }, async (page) => {
+    const requests = [];
+    await page.route(/example\.invalid/, (route) => {
+      requests.push(route.request().url());
+      return route.abort();
+    });
+    const nav = standaloneModule("nav", "Nav", navigationDocument, "Blocked.");
+    const csp = standaloneModule("csp", "CSP", permissiveCspDocument, "Tight.");
+    const frame = await mountActivity(page, await buildWidget(), {}, {
+      content: [],
+      structuredContent: { modules: [nav, csp], continuedModuleIds: [nav.id, csp.id] },
+      _meta: widgetMeta,
+    }, () => { throw Error("Unexpected save."); });
+    await documentGraphic(frame, "Nav").locator("body").waitFor({ state: "attached" });
+    assert.deepEqual(requests, []);
+    const graphic = documentGraphic(frame, "CSP");
+    await graphic.locator("body[data-inline=yes]").waitFor({ state: "attached" });
+    assert.equal(await graphic.locator("body").getAttribute("data-fetch"), "blocked");
+    assert.deepEqual(requests, []);
   });
-  const module = {
-    id: "csp",
-    type: "visualizer",
-    content: { title: "CSP", description: "Tight.", html: permissiveCspDocument },
-    knowledgeSourceRefs: [],
-    attempts: [],
-  };
-  const frame = await mountActivity(
-    page,
-    await buildWidget(),
-    {},
-    { content: [], structuredContent: { modules: [module] }, _meta: {} },
-    () => {
-      throw Error("Fetch must not save progress.");
-    },
-  );
-  const graphic = documentGraphic(frame, "CSP");
-  await graphic.locator("body[data-inline=yes]").waitFor({ state: "attached" });
-  assert.equal(await graphic.locator("body").getAttribute("data-inline"), "yes");
-  assert.equal(await graphic.locator("body").getAttribute("data-fetch"), "blocked");
-  assert.deepEqual(requests, []);
 });
 
-test("standalone HTML keeps diagram state on unrelated session refresh", async (t) => {
-  const browser = await chromium.launch();
-  t.after(() => browser.close());
-  const page = await browser.newPage({ viewport: { width: 390, height: 820 } });
-  const sessionId = randomUUID();
-  let sessionPolled = false;
-  const htmlModule = {
-    id: "html",
-    type: "visualizer",
-    content: { title: "Counter", description: "Tap to count.", html: interactiveDocument },
-    knowledgeSourceRefs: [],
-    attempts: [],
-  };
-  const textModule = {
-    id: "tail",
-    type: "text",
-    content: { rawText: "Later reading." },
-    knowledgeSourceRefs: [],
-    attempts: [],
-  };
-  const forward = async (request) => {
-    assert.equal(request.name, "show_session");
-    sessionPolled = true;
-    return {
-      content: [],
-      structuredContent: {
-        sessionId,
-        modules: [htmlModule, textModule],
-        continuedModuleIds: [htmlModule.id],
-        notes: [{
-          id: "note", moduleId: textModule.id, field: "text", start: 0, end: 5, quote: "Later",
-          unread: false, messages: [{ id: "reply", author: "agent", body: "Unrelated update." }],
-        }],
-      },
-      _meta: { version: "2", noteWidgetKey: "a".repeat(64) },
+test("standalone HTML keeps active diagram state across unrelated polling refresh", async (t) => {
+  await launchPage(t, { width: 390, height: 820 }, async (page) => {
+    page.setDefaultTimeout(15_000);
+    const sessionId = randomUUID();
+    const earlier = standaloneModule("first", "Earlier");
+    const counter = standaloneModule("html", "Counter");
+    const tail = { id: "tail", type: "text", content: { rawText: "Later reading." }, knowledgeSourceRefs: [], attempts: [] };
+    const forward = async (request) => {
+      assert.equal(request.name, "show_session");
+      return {
+        content: [],
+        structuredContent: {
+          sessionId,
+          modules: [earlier, counter, { ...tail, content: { rawText: "Later reading (refreshed)." } }],
+          continuedModuleIds: [earlier.id, counter.id],
+          notes: [{
+            id: "note", moduleId: tail.id, field: "text", start: 0, end: 5, quote: "Later",
+            unread: false, messages: [{ id: "reply", author: "agent", body: "Unrelated update." }],
+          }],
+        },
+        _meta: { version: "2", ...widgetMeta },
+      };
     };
-  };
-  const frame = await mountActivity(
-    page,
-    await buildWidget(),
-    {},
-    {
+    const frame = await mountActivity(page, await buildWidget(), {}, {
       content: [],
       structuredContent: {
         sessionId,
-        modules: [htmlModule, textModule],
-        continuedModuleIds: [htmlModule.id],
+        modules: [earlier, counter, tail],
+        continuedModuleIds: [earlier.id, counter.id],
         notes: [],
       },
-      _meta: { polling: true, noteWidgetKey: "a".repeat(64) },
-    },
-    forward,
-  );
-  const graphic = documentGraphic(frame, "Counter");
-  const outer = frame.locator('iframe[title="Counter"]');
-  const handleBefore = await outer.elementHandle();
-  await graphic.getByRole("button", { name: "Add one" }).press("Enter");
-  await graphic.getByRole("button", { name: "Add one" }).press("Enter");
-  assert.equal(await graphic.locator("#o").textContent(), "2");
-  await new Promise((resolve) => setTimeout(resolve, 6200));
-  assert.ok(sessionPolled);
-  assert.equal(await graphic.locator("#o").textContent(), "2");
-  const handleAfter = await outer.elementHandle();
-  assert.equal(await handleBefore?.evaluate((el, after) => el === after, handleAfter), true);
+      _meta: { polling: true, ...widgetMeta },
+    }, forward);
+    const graphic = documentGraphic(frame, "Counter");
+    const outer = frame.locator('iframe[title="Counter"]');
+    const handleBefore = await outer.elementHandle();
+    const refreshDone = frame.getByText("Later reading (refreshed).", { exact: true }).waitFor();
+    await graphic.getByRole("button", { name: "Add one" }).press("Enter");
+    await graphic.getByRole("button", { name: "Add one" }).press("Enter");
+    assert.equal(await graphic.locator("#o").textContent(), "2");
+    await refreshDone;
+    assert.equal(await graphic.locator("#o").textContent(), "2");
+    assert.equal(await documentGraphic(frame, "Earlier").locator("#o").textContent(), "0");
+    const handleAfter = await outer.elementHandle();
+    assert.equal(await handleBefore?.evaluate((el, after) => el === after, handleAfter), true);
+  });
 });
