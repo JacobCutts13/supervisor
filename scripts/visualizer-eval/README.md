@@ -61,3 +61,17 @@ extractor for a different chart before interpreting failures.
   and teaching value (can you explain why the outcome changed?) individually
   from 0 to 2 using the gallery anchors. Controls may give the format away.
   Human judgments stay unverified until recorded separately.
+
+## Independent rack exercise
+
+The fourth pair was produced in separate Codex contexts with no shared design
+or example markup. See cases.mjs for the exact prompts and independent.*.txt
+for the submitted outputs. No shareable chat links are available. These
+replace bars with six individual tasks. Check totals and task labels in both
+states, then inspect the grouping and failure cues visually. Scale is
+inapplicable. This is one qualitative comparison, not a model ranking.
+
+In the narrow captures both diagrams show the two lost tasks in the middle
+rack. HTML names the action before the learner tries it. SVG gives the result
+more prominence but the generic step slider does not say what will change.
+At wide widths the HTML example leaves unused space beneath the diagram.

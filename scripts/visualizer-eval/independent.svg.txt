@@ -1,0 +1,74 @@
+<figure>
+  <svg viewBox="0 0 302 192">
+    <rect x="0" y="0" width="302" height="192" rx="10" fill="#142236"/>
+    <text x="14" y="24" font-size="16" fill="#FFFFFF">All racks online</text>
+    <text x="14" y="44" font-size="13" fill="#D2DFED">6 running · 2 per rack</text>
+    <g>
+      <rect x="12" y="57" width="88" height="122" rx="7" fill="#20334A" stroke="#526B83"/>
+      <text x="22" y="80" font-size="14" fill="#FFFFFF">Rack A</text>
+      <rect x="19" y="91" width="74" height="35" rx="5" fill="#121E30"/>
+      <circle cx="31" cy="108" r="4" fill="#5BE4BB"/>
+      <text x="42" y="113" font-size="13" fill="#EBF8FF">Task 1</text>
+      <rect x="19" y="133" width="74" height="35" rx="5" fill="#121E30"/>
+      <circle cx="31" cy="150" r="4" fill="#5BE4BB"/>
+      <text x="42" y="155" font-size="13" fill="#EBF8FF">Task 2</text>
+    </g>
+    <g>
+      <rect x="107" y="57" width="88" height="122" rx="7" fill="#20334A" stroke="#526B83"/>
+      <text x="117" y="80" font-size="14" fill="#FFFFFF">Rack B</text>
+      <rect x="114" y="91" width="74" height="35" rx="5" fill="#121E30"/>
+      <circle cx="126" cy="108" r="4" fill="#5BE4BB"/>
+      <text x="137" y="113" font-size="13" fill="#EBF8FF">Task 3</text>
+      <rect x="114" y="133" width="74" height="35" rx="5" fill="#121E30"/>
+      <circle cx="126" cy="150" r="4" fill="#5BE4BB"/>
+      <text x="137" y="155" font-size="13" fill="#EBF8FF">Task 4</text>
+    </g>
+    <g>
+      <rect x="202" y="57" width="88" height="122" rx="7" fill="#20334A" stroke="#526B83"/>
+      <text x="212" y="80" font-size="14" fill="#FFFFFF">Rack C</text>
+      <rect x="209" y="91" width="74" height="35" rx="5" fill="#121E30"/>
+      <circle cx="221" cy="108" r="4" fill="#5BE4BB"/>
+      <text x="232" y="113" font-size="13" fill="#EBF8FF">Task 5</text>
+      <rect x="209" y="133" width="74" height="35" rx="5" fill="#121E30"/>
+      <circle cx="221" cy="150" r="4" fill="#5BE4BB"/>
+      <text x="232" y="155" font-size="13" fill="#EBF8FF">Task 6</text>
+    </g>
+  </svg>
+  <svg viewBox="0 0 302 192">
+    <rect x="0" y="0" width="302" height="192" rx="10" fill="#142236"/>
+    <text x="14" y="24" font-size="16" fill="#FFFFFF">Rack B lost</text>
+    <text x="14" y="44" font-size="13" fill="#D2DFED">4 running · 2 lost before rescheduling</text>
+    <g>
+      <rect x="12" y="57" width="88" height="122" rx="7" fill="#20334A" stroke="#526B83"/>
+      <text x="22" y="80" font-size="14" fill="#FFFFFF">Rack A</text>
+      <rect x="19" y="91" width="74" height="35" rx="5" fill="#121E30"/>
+      <circle cx="31" cy="108" r="4" fill="#5BE4BB"/>
+      <text x="42" y="113" font-size="13" fill="#EBF8FF">Task 1</text>
+      <rect x="19" y="133" width="74" height="35" rx="5" fill="#121E30"/>
+      <circle cx="31" cy="150" r="4" fill="#5BE4BB"/>
+      <text x="42" y="155" font-size="13" fill="#EBF8FF">Task 2</text>
+    </g>
+    <g>
+      <rect x="107" y="57" width="88" height="122" rx="7" fill="#402631" stroke="#FF9082"/>
+      <text x="117" y="80" font-size="14" fill="#FFB4A9">Rack B lost</text>
+      <rect x="114" y="91" width="74" height="35" rx="5" fill="#121E30"/>
+      <line x1="122" y1="112" x2="130" y2="104" stroke="#FF9082" stroke-width="2"/>
+      <line x1="122" y1="104" x2="130" y2="112" stroke="#FF9082" stroke-width="2"/>
+      <text x="137" y="113" font-size="13" fill="#FFB4A9">Task 3</text>
+      <rect x="114" y="133" width="74" height="35" rx="5" fill="#121E30"/>
+      <line x1="122" y1="154" x2="130" y2="146" stroke="#FF9082" stroke-width="2"/>
+      <line x1="122" y1="146" x2="130" y2="154" stroke="#FF9082" stroke-width="2"/>
+      <text x="137" y="155" font-size="13" fill="#FFB4A9">Task 4</text>
+    </g>
+    <g>
+      <rect x="202" y="57" width="88" height="122" rx="7" fill="#20334A" stroke="#526B83"/>
+      <text x="212" y="80" font-size="14" fill="#FFFFFF">Rack C</text>
+      <rect x="209" y="91" width="74" height="35" rx="5" fill="#121E30"/>
+      <circle cx="221" cy="108" r="4" fill="#5BE4BB"/>
+      <text x="232" y="113" font-size="13" fill="#EBF8FF">Task 5</text>
+      <rect x="209" y="133" width="74" height="35" rx="5" fill="#121E30"/>
+      <circle cx="221" cy="150" r="4" fill="#5BE4BB"/>
+      <text x="232" y="155" font-size="13" fill="#EBF8FF">Task 6</text>
+    </g>
+  </svg>
+</figure>

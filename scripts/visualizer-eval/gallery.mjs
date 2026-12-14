@@ -10,8 +10,10 @@ select,summary{font:inherit;cursor:pointer;padding:6px}article{border-top:1px so
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:16px}figure{margin:0;min-width:0}img{display:block;max-width:100%;margin:10px auto}
 figcaption{text-align:center;font-weight:600}pre{white-space:pre-wrap;overflow-wrap:anywhere}
 details{background:white;padding:10px}h1,h2{letter-spacing:-.03em}
+@media(max-width:680px){.pair{grid-template-columns:1fr}}
 </style>
 <h1>Supervisor · Visualizer evaluation</h1>
+<p><b>${runs.filter((r) => r.pass).length} of ${runs.length} configurations passed</b> · <a href="#independent">Jump to independent samples</a></p>
 <p>One current widget and one isolated prototype. Compare A and B before revealing each pair.
 For each, write the takeaway, then rate clarity, visual hierarchy and teaching value separately
 (0 misleading, 1 needs explanation, 2 stands alone). Which cue explains the change? Human scores remain unverified.</p>
@@ -20,7 +22,7 @@ For each, write the takeaway, then rate clarity, visual hierarchy and teaching v
 ${cases
   .map((c, index) => {
     const order = index % 2 ? ["svg", "html"] : ["html", "svg"];
-    return `<article><h2>${c.title}</h2><p>${c.input}</p>
+    return `<article id="${c.id}"><h2>${c.title}</h2><p>${c.input}</p>
   ${[360, 640]
     .flatMap((width) =>
       ["light", "dark"].map((theme) => {
@@ -46,7 +48,7 @@ ${cases
           .join("")}</div>
       <details><summary>Reveal formats, expected takeaway and checks</summary>
       <p>${c.takeaway} <a href="${c.source}">Concept reference</a> · synthetic inputs</p>
-      <p>Codex-authored paired fixtures, edited together. Prompts below are reconstructions. No independent generation transcripts.</p>
+      <p>${c.prompts ? "Separate Codex contexts. Exact prompts and unaltered submitted diagrams. Task counts and labels checked. Inspect task placement and failure cues manually." : "Codex-authored paired fixtures, edited together. Prompts below are reconstructions. No independent generation transcripts."}</p>
       ${pair
         .map(
           (

@@ -62,3 +62,15 @@ export const cases = [
 export function prompt(c, format) {
   return `Teach this in one interactive before/after ${format === "svg" ? "Supervisor SVG figure with two steps" : "self-contained scriptless HTML diagram with inline CSS"}. ${c.input}`;
 }
+
+cases.push({
+  id: "independent",
+  title: "Rack failure · independent Codex samples",
+  source: cases[0].source,
+  input: cases[0].input,
+  takeaway: cases[0].takeaway,
+  prompts: {
+    html: "Act as Codex author. Write /tmp/rack-candidate.html only. Exact exercise: Teach this in one interactive before/after self-contained scriptless HTML diagram with inline CSS. Six running tasks, two per rack A/B/C. Lose rack B before rescheduling. Embedding contract width 302–582px, height 192px, light/dark, keyboard usable, no external assets, navigation or scripts. No other files. Return short explanation.",
+    svg: "Act as Codex author. Write /tmp/rack-candidate.svg only. Exact exercise: Teach this in one interactive before/after Supervisor SVG figure with two steps. Six running tasks, two per rack A/B/C. Lose rack B before rescheduling. Embedding contract width 302–582px, height 192px, light/dark. Format <figure> containing two svg each with viewBox, only rect, line, circle, text, g with numeric coordinates, font-size, hex fill/stroke. Host handles step slider. No other files. Return short explanation.",
+  },
+});
