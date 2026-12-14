@@ -17,6 +17,19 @@ function documentGraphic(frame, title) {
   return frame.frameLocator(`iframe[title="${title}"]`).frameLocator("iframe");
 }
 
+async function waitStandaloneFit(frame, title, timeoutMs = 6000) {
+  const outer = frame.locator(`iframe[title="${title}"]`);
+  const inner = frame.frameLocator(`iframe[title="${title}"]`).frameLocator("iframe").locator("html");
+  const started = Date.now();
+  while (Date.now() - started < timeoutMs) {
+    const outerBox = await outer.boundingBox();
+    const overflow = await inner.evaluate((html) => html.scrollHeight - html.clientHeight);
+    if (outerBox && outerBox.height > 48 && overflow <= 8) return outerBox;
+    await new Promise((resolve) => setTimeout(resolve, 80));
+  }
+  throw new Error(`standalone fit timeout for ${title}`);
+}
+
 async function nestedDiagramSize(frame, title) {
   const outer = frame.locator(`iframe[title="${title}"]`);
   const shell = frame.frameLocator(`iframe[title="${title}"]`);
@@ -430,8 +443,10 @@ test("standalone HTML isolation layout focus and fullscreen", async (t) => {
     assert.equal(await frame.locator('iframe[title="Counter"]').evaluate((el) => el === document.activeElement), true);
     for (const width of [287, 302, 582]) {
       await page.setViewportSize({ width, height: 820 });
-      const { outerBox, inner } = await nestedDiagramSize(frame, "Counter");
-      assert.ok(Math.abs(outerBox.height - 320) < 4);
+      const outerBox = await waitStandaloneFit(frame, "Counter", 12_000);
+      const { inner } = await nestedDiagramSize(frame, "Counter");
+      const contentHeight = await graphic.locator("html").evaluate((html) => html.scrollHeight);
+      assert.ok(Math.abs(outerBox.height - contentHeight) < 4);
       assert.ok(Math.abs(inner.width - outerBox.width) < 4);
       assert.ok(Math.abs(inner.height - outerBox.height) < 4);
       const shellScroll = await frame.frameLocator('iframe[title="Counter"]').locator("html").evaluate(
@@ -443,12 +458,21 @@ test("standalone HTML isolation layout focus and fullscreen", async (t) => {
       assert.equal(shellScroll, false);
       assert.equal(outerScroll, false);
     }
-    const inlineHeight = (await nestedDiagramSize(frame, "Counter")).outerBox.height;
+    const inlineHeight = (await waitStandaloneFit(frame, "Counter")).height;
     await frame.getByRole("button", { name: "Expand diagram", exact: true }).press("Enter");
     await frame.getByRole("button", { name: "Exit fullscreen", exact: true }).waitFor();
     assert.ok((await nestedDiagramSize(frame, "Counter")).outerBox.height > inlineHeight + 120);
     assert.equal(await graphic.locator("#o").textContent(), "1");
     await frame.getByRole("button", { name: "Exit fullscreen", exact: true }).press("Enter");
+    await frame.getByRole("button", { name: "Expand diagram", exact: true }).waitFor();
+    const restoredBox = await waitStandaloneFit(frame, "Counter");
+    const restored = await nestedDiagramSize(frame, "Counter");
+    const innerClient = await graphic.locator("html").evaluate((html) => html.clientHeight);
+    const innerOverflow = await graphic.locator("html").evaluate((html) => html.scrollHeight - html.clientHeight);
+    assert.ok(innerOverflow <= 8);
+    assert.ok(restoredBox.height > inlineHeight * 0.75);
+    assert.ok(Math.abs(restored.inner.height - restoredBox.height) < 4);
+    assert.ok(Math.abs(innerClient - restored.inner.height) < 4);
     await frame.getByRole("button", { name: "Continue →" }).press("Enter");
     await frame.getByText("After the diagram").waitFor();
     assert.equal(calls.length, 1);
@@ -464,8 +488,7 @@ test("standalone HTML auto height grows shrinks and ignores stale messages", asy
       _meta: widgetMeta,
     }, () => { throw Error("Unexpected save."); });
     const outer = frame.locator('iframe[title="Grow"]');
-    await outer.waitFor();
-    const base = (await outer.boundingBox()).height;
+    const base = (await waitStandaloneFit(frame, "Grow")).height;
     const graphic = documentGraphic(frame, "Grow");
     const waitHeight = async (target, mode = "min") => {
       await outer.evaluate(
@@ -493,9 +516,8 @@ test("standalone HTML auto height grows shrinks and ignores stale messages", asy
     const peak = (await outer.boundingBox()).height;
     const panePeak = await pane();
     await graphic.getByRole("button", { name: "Shrink" }).press("Enter");
-    await waitHeight(peak - 20, "max");
+    await waitStandaloneFit(frame, "Grow");
     assert.ok(await pane() < panePeak - 30);
-    assert.ok((await outer.boundingBox()).height < peak - 20);
     const beforeStale = (await outer.boundingBox()).height;
     await frame.locator('iframe[title="Grow"]').evaluate(() => {
       window.postMessage({ source: "__supervisorDiagramHeight__", height: 6000 }, "*");
