@@ -8,11 +8,16 @@ import { chromium } from "playwright-core";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const base = "/tmp/diagram-eval.9wC56D";
-const out = `${base}/supervisor-rack-gallery.html`;
-const skip = !existsSync(resolve(base, "prompt.txt"))
-  ? "missing local rack captures under /tmp/diagram-eval.9wC56D"
+const out = base + "/supervisor-rack-gallery.html";
+const evidence = (n) => resolve(base, "evidence", n);
+const skip = !existsSync(resolve(evidence("tweak"), "capture.log"))
+  ? "missing local evidence captures under /tmp/diagram-eval.9wC56D/evidence"
   : false;
-const specimenDirs = () => [base, `${base}/tweak`, `${base}/grounded`];
+const specimenDirs = () => [
+  evidence("diagram-eval.9wC56D"),
+  evidence("tweak"),
+  evidence("grounded"),
+];
 
 test("build-gallery rejects four specimen directories", () => {
   assert.throws(
@@ -39,12 +44,21 @@ test("build-gallery output and 1:1 screenshot widths", { skip }, async () => {
   );
   const html = readFileSync(out, "utf8");
   assert.match(html, /data:image\/png;base64,/);
+  assert.equal((html.match(/<pre>/g) ?? []).length, 8);
   assert.ok(!html.includes("diagram.html"));
 
   const browser = await chromium.launch();
   try {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    const page = await browser.newPage();
     await page.goto(pathToFileURL(out).href);
+    for (const vpw of [768, 1024]) {
+      await page.setViewportSize({ width: vpw, height: 900 });
+      await page.selectOption("#w", "582");
+      await page.selectOption("#t", "light");
+      const docW = await page.evaluate(() => document.documentElement.scrollWidth);
+      assert.ok(docW <= vpw + 2, "overflow " + docW + " at " + vpw + "px");
+    }
+    await page.setViewportSize({ width: 1280, height: 900 });
     for (const [capture, expected] of [
       ["302", 302],
       ["582", 582],
@@ -58,17 +72,10 @@ test("build-gallery output and 1:1 screenshot widths", { skip }, async () => {
       for (const w of widths) {
         assert.ok(
           Math.abs(w - expected) <= 1,
-          `expected ${expected}px captures, got ${widths.join(",")}`,
+          "expected " + expected + "px captures, got " + widths.join(","),
         );
       }
     }
-    await page.setViewportSize({ width: 360, height: 900 });
-    await page.selectOption("#w", "302");
-    const stacked = await page
-      .locator(".mode:not([hidden]) img")
-      .first()
-      .evaluate((i) => Math.round(i.getBoundingClientRect().width));
-    assert.ok(stacked >= 280 && stacked <= 302);
   } finally {
     await browser.close();
   }
