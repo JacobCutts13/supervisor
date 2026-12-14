@@ -435,12 +435,24 @@ export function mountModules(
     render(grading.has(moduleId) ? undefined : moduleId);
   }
   let deferredRender: ReturnType<typeof setTimeout> | undefined;
-  function passageInteractionActive() {
+  function activePassageModuleId() {
+    const editor = root.querySelector<HTMLElement>(".note-editor:not([hidden])");
+    if (editor) {
+      const moduleId = editor.closest("article")?.querySelector<HTMLElement>("[data-module-id]")?.dataset.moduleId;
+      if (moduleId) return moduleId;
+    }
     const selection = window.getSelection();
-    const anchor = selection?.anchorNode;
-    const element = anchor instanceof Element ? anchor : anchor?.parentElement;
-    return Boolean((!selection?.isCollapsed && element?.closest(".markdown") && root.contains(element))
-      || root.querySelector(".note-editor:not([hidden])"));
+    if (selection && !selection.isCollapsed) {
+      const anchor = selection.anchorNode;
+      const element = anchor instanceof Element ? anchor : anchor?.parentElement;
+      if (element?.closest(".markdown") && root.contains(element)) {
+        return element.closest("article")?.querySelector<HTMLElement>("[data-module-id]")?.dataset.moduleId;
+      }
+    }
+    return undefined;
+  }
+  function passageInteractionActive() {
+    return activePassageModuleId() !== undefined;
   }
   function revealModule(id: string, focusCard: boolean) {
     const card = root.querySelector<HTMLElement>('[data-module-id="' + CSS.escape(id) + '"]');
@@ -462,7 +474,8 @@ export function mountModules(
     syncStreams();
     const ready = [...submissions].filter(([moduleId, submitted]) => !pending.has(moduleId)
       && modules.find(m => m.id === moduleId)?.attempts.some(a => a.id === submitted.attemptId && a.assessment));
-    const editingPassage = passageInteractionActive();
+    const activePassageId = activePassageModuleId();
+    const editingPassage = activePassageId !== undefined;
     if (editingPassage) for (const [moduleId] of ready) submissions.delete(moduleId);
     if (editingPassage) {
       if (deferredRender === undefined) deferredRender = setTimeout(() => {
@@ -476,13 +489,11 @@ export function mountModules(
     }
     const keptArticles = new Map<string, HTMLElement>();
     keepUnchangedStandaloneArticles(keptArticles);
-    if (refresh && editingPassage) {
-      const editor = root.querySelector<HTMLElement>(".note-editor:not([hidden])");
-      const article = editor?.closest("article")
-        ?? window.getSelection()?.anchorNode?.parentElement?.closest("article")
-        ?? null;
-      const moduleId = article?.querySelector<HTMLElement>("[data-module-id]")?.dataset.moduleId;
-      if (moduleId && article) keptArticles.set(moduleId, article);
+    if (refresh && activePassageId) {
+      const article = root.querySelector<HTMLElement>(
+        `section[data-module-id="${CSS.escape(activePassageId)}"]`,
+      )?.closest("article");
+      if (article) keptArticles.set(activePassageId, article);
     }
     const keptArticleNodes = new Set(keptArticles.values());
     const active = document.hasFocus() ? document.activeElement : null;
@@ -525,6 +536,7 @@ export function mountModules(
     for (const module of visible) {
       const reading = module.type === "text" || module.type === "visualizer";
       if (!reading) questionNumber++;
+      if (module.id === activePassageId) continue;
       if (keptArticles.has(module.id)) {
         const article = keptArticles.get(module.id)!;
         if (module.type !== "visualizer" || !article.querySelector(".visualizer[data-standalone-document]")) continue;
@@ -565,15 +577,12 @@ export function mountModules(
           const diagram = visualizer(module.content, visualSteps.get(module.id) ?? 0, (step) => visualSteps.set(module.id, step));
           if (diagram.dataset.standaloneDocument !== undefined) standaloneDiagramSource.set(diagram, module.content.html);
           if (diagram.childElementCount) {
-            let control = diagram.querySelector<HTMLButtonElement>("button[data-diagram]");
-            if (!control) {
-              control = document.createElement("button");
-              control.type = "button";
-              control.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7"/></svg>';
-              diagram.prepend(control);
-            }
+            const control = document.createElement("button");
+            control.type = "button";
+            control.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7"/></svg>';
             control.dataset.diagram = module.id;
             control.onclick = () => void toggleDiagram(module.id);
+            diagram.prepend(control);
           }
           card.append(diagram);
         }

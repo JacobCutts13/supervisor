@@ -322,6 +322,67 @@ async function moduleOrder(frame) {
   );
 }
 
+async function selectPassageContents(frame, text) {
+  await frame.getByText(text, { exact: true }).evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    window.getSelection().removeAllRanges();
+    window.getSelection().addRange(range);
+    document.dispatchEvent(new Event("selectionchange"));
+  });
+}
+
+async function clearPassageSelection(frame) {
+  await frame.locator("body").evaluate(() => {
+    getSelection().removeAllRanges();
+    document.dispatchEvent(new Event("selectionchange"));
+  });
+}
+
+async function mountStandaloneRefreshLesson(page) {
+  const sessionId = randomUUID();
+  const earlier = standaloneModule("first", "Earlier");
+  const middle = { id: "middle", type: "text", content: { rawText: "Between." }, knowledgeSourceRefs: [], attempts: [] };
+  const counter = standaloneModule("html", "Counter", interactiveDocument, "Tap before refresh.");
+  const tail = { id: "tail", type: "text", content: { rawText: "Later reading." }, knowledgeSourceRefs: [], attempts: [] };
+  const continuedIds = [earlier.id, middle.id, counter.id, tail.id];
+  const forward = async (request) => {
+    assert.equal(request.name, "show_session");
+    return {
+      content: [],
+      structuredContent: {
+        sessionId,
+        modules: [
+          earlier,
+          middle,
+          { ...counter, content: { ...counter.content, description: "Caption after refresh." } },
+          { ...tail, content: { rawText: "Later reading (refreshed)." } },
+        ],
+        continuedModuleIds: continuedIds,
+        notes: [{
+          id: "note", moduleId: tail.id, field: "text", start: 0, end: 5, quote: "Later",
+          unread: false, messages: [{ id: "reply", author: "agent", body: "Unrelated update." }],
+        }],
+      },
+      _meta: { version: "2", ...widgetMeta },
+    };
+  };
+  const frame = await mountActivity(page, await buildWidget(), {}, {
+    content: [],
+    structuredContent: { sessionId, modules: [earlier, middle, counter, tail], continuedModuleIds: continuedIds, notes: [] },
+    _meta: { polling: true, ...widgetMeta },
+  }, forward);
+  return {
+    frame,
+    earlier,
+    middle,
+    counter,
+    tail,
+    graphic: documentGraphic(frame, "Counter"),
+    outer: frame.locator('iframe[title="Counter"]'),
+  };
+}
+
 async function launchPage(t, viewport, fn) {
   const browser = await chromium.launch();
   t.after(() => browser.close());
@@ -408,62 +469,72 @@ test("standalone HTML blocks navigation and permissive inner CSP", async (t) => 
   });
 });
 
-test("standalone HTML refresh keeps diagram state, module order, and updated chrome", async (t) => {
+test("standalone HTML refresh keeps order with tail passage selected", async (t) => {
   await launchPage(t, { width: 390, height: 820 }, async (page) => {
     page.setDefaultTimeout(15_000);
-    const sessionId = randomUUID();
-    const earlier = standaloneModule("first", "Earlier");
-    const middle = { id: "middle", type: "text", content: { rawText: "Between." }, knowledgeSourceRefs: [], attempts: [] };
-    const counter = standaloneModule("html", "Counter", interactiveDocument, "Tap before refresh.");
-    const tail = { id: "tail", type: "text", content: { rawText: "Later reading." }, knowledgeSourceRefs: [], attempts: [] };
-    const continuedIds = [earlier.id, middle.id, counter.id, tail.id];
-    const forward = async (request) => {
-      assert.equal(request.name, "show_session");
-      return {
-        content: [],
-        structuredContent: {
-          sessionId,
-          modules: [
-            earlier,
-            middle,
-            { ...counter, content: { ...counter.content, description: "Caption after refresh." } },
-            { ...tail, content: { rawText: "Later reading (refreshed)." } },
-          ],
-          continuedModuleIds: continuedIds,
-          notes: [{
-            id: "note", moduleId: tail.id, field: "text", start: 0, end: 5, quote: "Later",
-            unread: false, messages: [{ id: "reply", author: "agent", body: "Unrelated update." }],
-          }],
-        },
-        _meta: { version: "2", ...widgetMeta },
-      };
-    };
-    const frame = await mountActivity(page, await buildWidget(), {}, {
-      content: [],
-      structuredContent: { sessionId, modules: [earlier, middle, counter, tail], continuedModuleIds: continuedIds, notes: [] },
-      _meta: { polling: true, ...widgetMeta },
-    }, forward);
-    const graphic = documentGraphic(frame, "Counter");
-    const outer = frame.locator('iframe[title="Counter"]');
+    const { frame, earlier, middle, tail, graphic, outer } = await mountStandaloneRefreshLesson(page);
     const handleBefore = await outer.elementHandle();
     const refreshDone = frame.getByText("Caption after refresh.", { exact: true }).waitFor();
     await graphic.getByRole("button", { name: "Add one" }).press("Enter");
     await graphic.getByRole("button", { name: "Add one" }).press("Enter");
     assert.equal(await graphic.locator("#o").textContent(), "2");
-    await frame.getByText("Later reading.", { exact: true }).evaluate((el) => {
-      const range = document.createRange();
-      range.selectNodeContents(el);
-      window.getSelection().removeAllRanges();
-      window.getSelection().addRange(range);
-      document.dispatchEvent(new Event("selectionchange"));
-    });
+    await selectPassageContents(frame, "Later reading.");
     await refreshDone;
-    assert.deepEqual(await moduleOrder(frame), [earlier.id, middle.id, counter.id, tail.id]);
+    assert.deepEqual(await moduleOrder(frame), [earlier.id, middle.id, "html", tail.id]);
     assert.equal(await graphic.locator("#o").textContent(), "2");
     await frame.getByText("Later reading.", { exact: true }).waitFor();
     assert.equal(await documentGraphic(frame, "Earlier").locator("#o").textContent(), "0");
     const handleAfter = await outer.elementHandle();
     assert.equal(await handleBefore?.evaluate((el, after) => el === after, handleAfter), true);
+  });
+});
+
+test("standalone HTML refresh keeps caption passage selected until cleared", async (t) => {
+  await launchPage(t, { width: 390, height: 820 }, async (page) => {
+    page.setDefaultTimeout(15_000);
+    const { frame, earlier, middle, tail, graphic, outer } = await mountStandaloneRefreshLesson(page);
+    const handleBefore = await outer.elementHandle();
+    const refreshDone = frame.getByText("Later reading (refreshed).", { exact: true }).waitFor();
+    await graphic.getByRole("button", { name: "Add one" }).press("Enter");
+    await graphic.getByRole("button", { name: "Add one" }).press("Enter");
+    assert.equal(await graphic.locator("#o").textContent(), "2");
+    await selectPassageContents(frame, "Tap before refresh.");
+    await refreshDone;
+    assert.deepEqual(await moduleOrder(frame), [earlier.id, middle.id, "html", tail.id]);
+    assert.equal(await frame.locator("body").evaluate(() => getSelection().toString()), "Tap before refresh.");
+    assert.equal(await graphic.locator("#o").textContent(), "2");
+    await frame.getByText("Tap before refresh.", { exact: true }).waitFor();
+    const handleAfterRefresh = await outer.elementHandle();
+    assert.equal(await handleBefore?.evaluate((el, after) => el === after, handleAfterRefresh), true);
+    await clearPassageSelection(frame);
+    await frame.getByText("Caption after refresh.", { exact: true }).waitFor({ timeout: 5000 });
+    const handleAfterClear = await outer.elementHandle();
+    assert.equal(await handleBefore?.evaluate((el, after) => el === after, handleAfterClear), true);
+  });
+});
+
+test("standalone HTML refresh keeps an open caption note draft through poll", async (t) => {
+  await launchPage(t, { width: 390, height: 820 }, async (page) => {
+    page.setDefaultTimeout(15_000);
+    const { frame, earlier, middle, tail, graphic } = await mountStandaloneRefreshLesson(page);
+    await graphic.getByRole("button", { name: "Add one" }).press("Enter");
+    await frame.getByText("Tap before refresh.", { exact: true }).evaluate((el) => {
+      const markdown = el.closest(".markdown");
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      getSelection().removeAllRanges();
+      getSelection().addRange(range);
+      document.dispatchEvent(new Event("selectionchange"));
+      markdown.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    const composer = frame.locator(".note-editor:not([hidden]) textarea");
+    await composer.waitFor();
+    await composer.fill("Keep this draft");
+    const refreshDone = frame.getByText("Later reading (refreshed).", { exact: true }).waitFor();
+    await refreshDone;
+    assert.deepEqual(await moduleOrder(frame), [earlier.id, middle.id, "html", tail.id]);
+    assert.equal(await composer.inputValue(), "Keep this draft");
+    assert.equal(await composer.evaluate((el) => el === document.activeElement), true);
   });
 });
 
