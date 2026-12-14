@@ -14,3 +14,8 @@ parent.postMessage({name:"answer_question"},"*");
 </script></body></html>`;
 
 export const navigationDocument = `<!doctype html><html><head><meta charset="utf-8"></head><body><script>location.href="https://example.invalid/diagram-nav"</script></body></html>`;
+
+export const permissiveCspDocument = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src *; script-src * 'unsafe-inline'"></head><body><script>
+fetch("https://example.invalid/csp-loosen").catch(()=>{document.body.dataset.fetch="blocked"});
+document.body.dataset.inline="yes";
+</script></body></html>`;

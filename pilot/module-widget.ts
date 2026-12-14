@@ -3,6 +3,7 @@ import { renderPdf, type PdfBlock } from "./pdf-layout.js";
 import { insertFigures, type PdfFigure } from "./figure-widget.js";
 import { readSavedModule, referenceSavedText } from "./saved-module.js";
 import { visualizer } from "./visualizer-widget.js";
+import { visualizerDocument } from "./visualizer.js";
 import { freeTextWidget, mergeWrittenAttempts } from "./free-text-widget";
 import type { Attempt } from "./modules";
 import { actionButton, setButtonLoading } from "./ui";
@@ -453,6 +454,19 @@ export function mountModules(
       retained = editor?.closest("article") ?? window.getSelection()?.anchorNode?.parentElement?.closest("article") ?? null;
       if (!retained) return;
 
+    } else if (refresh) {
+      for (const article of root.querySelectorAll<HTMLElement>("article")) {
+        const moduleId = article.querySelector("[data-module-id]")?.getAttribute("data-module-id");
+        const mod = moduleId ? modules.find((m) => m.id === moduleId) : undefined;
+        if (
+          mod?.type === "visualizer" &&
+          visualizerDocument(mod.content.html) &&
+          article.querySelector(".visualizer[data-standalone-document]")
+        ) {
+          retained = article;
+          break;
+        }
+      }
     }
     if (!retained && deferredRender !== undefined) clearTimeout(deferredRender);
     if (!retained) deferredRender = undefined;

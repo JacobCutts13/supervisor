@@ -52,10 +52,10 @@ const draft = z.discriminatedUnion("type", [
     content: z.object({
       title: text(160),
       description: text(6000),
-      html: z.string().max(32768).describe('Either one complete self-contained <!doctype html> document (32 KiB, inline styles and scripts only) sized for a frame about 302–582px wide and 320px tall with every label readable, using only supplied facts; or legacy SVG as below. Put prose in description. Legacy: a single SVG or <figure> with 1–24 <svg viewBox="0 0 200 100"> steps using g, title, desc, text, circle, line and rect, numeric geometry and hex or currentColor paints; multiple SVGs enable a step slider.').refine(value => {
-        try { visualizerSteps(value); return true; } catch { /* SVG path */ }
+      html: z.string().max(32768).describe('One complete self-contained <!doctype html> document within 32 KiB, inline styles and scripts only, sized for about 302–582px width and 320px height with every label readable; use only supplied facts. Put prose in description.').refine(value => {
+        try { visualizerSteps(value); return true; } catch { /* legacy saved SVG */ }
         try { return visualizerDocument(value) !== undefined; } catch { return false; }
-      }, "Supply one <!doctype html> document or one simple SVG or figure of up to 24 SVG steps within 32 KiB."),
+      }, "Supply one <!doctype html> document within 32 KiB, or a legacy saved SVG figure within the same limit."),
     }),
     knowledgeSourceRefs: refs,
   }),

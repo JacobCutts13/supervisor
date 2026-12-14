@@ -46,6 +46,8 @@ main[data-modules] input {
   background: var(--surface);
 }
 main[data-modules] .visualizer iframe { display: block; width: 100%; height: clamp(12rem, 50vw, 24rem); border: 0; }
+main[data-modules] .visualizer iframe.standalone-document { height: 320px; }
+main[data-modules] .visualizer.expanded iframe.standalone-document { flex: 1; min-height: 0; height: 0; }
 main[data-modules] .visualizer label { display: grid; gap: 4px; margin: 8px 0 12px; }
 main[data-modules] .visualizer input[type="range"] {
   appearance: auto;

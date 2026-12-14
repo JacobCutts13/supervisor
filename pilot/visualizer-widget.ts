@@ -10,8 +10,8 @@ function escapeSrcdoc(html: string) {
 
 function trustedDocumentFrame(html: string) {
   return (
-    `<!doctype html><meta charset=utf-8><meta http-equiv="Content-Security-Policy" content="${documentCsp}">` +
-    `<iframe sandbox="allow-scripts" referrerpolicy="no-referrer" srcdoc="${escapeSrcdoc(html)}" style="display:block;border:0;width:100%;height:100%"></iframe>`
+    `<!doctype html><meta charset=utf-8><meta http-equiv="Content-Security-Policy" content="${documentCsp}"><style>html,body{margin:0;padding:0;height:100%;overflow:hidden}</style>` +
+    `<iframe sandbox="allow-scripts" referrerpolicy="no-referrer" srcdoc="${escapeSrcdoc(html)}" style="display:block;border:0;width:100vw;height:100vh"></iframe>`
   );
 }
 
@@ -69,14 +69,16 @@ export function visualizer(
   const frame = document.createElement("iframe");
   frame.title = content.title;
   frame.referrerPolicy = "no-referrer";
-  frame.tabIndex = -1;
   const standalone = visualizerDocument(content.html);
   if (standalone) {
     frame.setAttribute("sandbox", "allow-scripts");
+    frame.className = "standalone-document";
     frame.srcdoc = trustedDocumentFrame(standalone);
+    container.dataset.standaloneDocument = "";
     container.append(frame);
     return container;
   }
+  frame.tabIndex = -1;
   let steps: string[];
   try {
     steps = visualizerSteps(content.html);
