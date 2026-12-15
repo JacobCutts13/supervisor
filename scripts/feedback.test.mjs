@@ -26,16 +26,16 @@ test('feedback discovery, validation, durable retries, isolation and reviewed pu
  const client=new Client({name:'test',version:'1'});
  const [local,remote]=InMemoryTransport.createLinkedPair();
  await server.connect(remote);await client.connect(local);
- assert.equal((await client.listTools()).tools.some(x=>x.name==='create_feedback'),false);
+ assert.equal((await client.listTools()).tools.some(x=>x.name==='submit_feedback'),false);
  await client.close();await server.close();
  const authenticated=createServer(store,'',{userId:a});
  const c=new Client({name:'test',version:'1'});const [l,r]=InMemoryTransport.createLinkedPair();
  await authenticated.connect(r);await c.connect(l);
  t.after(async()=>{await c.close();await authenticated.close();});
- assert.match(c.getInstructions(),/explicitly reports/);
- assert.ok((await c.listTools()).tools.find(x=>x.name==='create_feedback'));
+ assert.match(c.getInstructions(),/explicitly asks to submit.*submit_feedback/);
+ assert.ok((await c.listTools()).tools.find(x=>x.name==='submit_feedback'));
  const input={requestId:randomUUID(),comment:'Button does not respond',reason:'FRICTION',toolName:'view_module'};
- const receipt=await c.callTool({name:'create_feedback',arguments:input});
+ const receipt=await c.callTool({name:'submit_feedback',arguments:input});
  assert.equal(receipt.isError,undefined);
  const first=receipt.structuredContent;
  assert.equal(first.status,'recorded');
@@ -55,6 +55,9 @@ test('feedback discovery, validation, durable retries, isolation and reviewed pu
  await triage(sql,'link',first.feedbackId,url,async()=>({html_url:url}));
  assert.equal((await triage(sql,'publish',first.feedbackId,proposalDigest(proposal),api)).issue_url,url);
  const second=await createFeedback(b,{...input,requestId:randomUUID()},store);
+ await sql`update feedback set created_at=now()-interval '1 minute' where id=${first.feedbackId}`;
+ const listed=await triage(sql,'list');
+ assert.ok(listed.findIndex(x=>x.id===second.feedbackId)<listed.findIndex(x=>x.id===first.feedbackId));
  await triage(sql,'prepare',second.feedbackId,proposal);
  const changed={...proposal,body:'Replacement not reviewed'};
  await triage(sql,'prepare',second.feedbackId,changed);
@@ -70,6 +73,7 @@ test('feedback discovery, validation, durable retries, isolation and reviewed pu
  for(let i=0;i<9;i++) await createFeedback(a,{...input,requestId:randomUUID()},store);
  await assert.rejects(createFeedback(a,{...input,requestId:randomUUID()},store),/limit/);
  assert.deepEqual(await createFeedback(a,input,store),first);
+ await sql`create temporary table session_events (user_id text)`;
  await sql`create temporary table notes (user_id text)`;
  await sql`create temporary table document_chunk (learner_id text)`;
  await eraseSearchData(sql,a);

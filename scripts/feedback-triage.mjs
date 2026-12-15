@@ -20,7 +20,7 @@ function proposal(value) {
   return value;
 }
 export async function triage(sql, action, id, value, api = github) {
-  if (action === 'list') return sql`select id,reason,created_at,publication_state,issue_url from feedback order by created_at limit 100`;
+  if (action === 'list') return sql`select id,reason,created_at,publication_state,issue_url from feedback order by created_at desc limit 100`;
   if (!/^[0-9a-f-]{36}$/i.test(id ?? '')) throw Error('Feedback UUID required.');
   if (action === 'show') return sql`select id,comment,reason,tool_name,module_id,proposal,publication_state,issue_url from feedback where id=${id}`;
   if (action === 'prepare') {

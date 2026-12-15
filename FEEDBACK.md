@@ -1,6 +1,6 @@
 # Product feedback
 
-`create_feedback` records explicit product feedback for the authenticated user. It accepts a UUID requestId, comment (1–5000 characters), BUG_REPORT / FEATURE_REQUEST / FRICTION, optional toolName (letters, digits, `_ . -`, at most 200), and an optional owned moduleId. No source text, upload, transcript or other context is collected automatically. A tool name is a label, never an authorization credential. Reports are limited to ten per user per hour; identical retries remain available and return the original receipt. Changed fields with the same request ID fail.
+`submit_feedback` records explicit product feedback for the authenticated user. It accepts a UUID requestId, comment (1–5000 characters), BUG_REPORT / FEATURE_REQUEST / FRICTION, optional toolName (letters, digits, `_ . -`, at most 200), and an optional owned moduleId. No source text, upload, transcript or other context is collected automatically. A tool name is a label, never an authorization credential. Reports are limited to ten per user per hour; identical retries remain available and return the original receipt. Changed fields with the same request ID fail.
 
 ## Rollout prerequisite
 
