@@ -24,8 +24,16 @@ async function waitStandaloneFit(frame, title, timeoutMs = 6000) {
   const started = Date.now();
   while (Date.now() - started < timeoutMs) {
     const outerBox = await outer.boundingBox();
-    const overflow = await inner.evaluate((html) => html.scrollHeight - html.clientHeight);
-    if (outerBox && outerBox.height > 48 && overflow <= 8) return outerBox;
+    const metrics = await inner.evaluate((html) => ({
+      overflow: html.scrollHeight - html.clientHeight,
+      height: html.clientHeight,
+    }));
+    if (
+      outerBox &&
+      outerBox.height > 48 &&
+      metrics.overflow <= 8 &&
+      Math.abs(outerBox.height - metrics.height) <= 8
+    ) return outerBox;
     await new Promise((resolve) => setTimeout(resolve, 80));
   }
   throw new Error(`standalone fit timeout for ${title}`);
@@ -557,9 +565,9 @@ test("standalone HTML auto height shrinks when details collapses", async (t) => 
     const expanded = (await outer.boundingBox()).height;
     assert.ok(expanded > collapsed + 40);
     await graphic.locator("summary").press("Enter");
-    await waitOuterHeight(collapsed + 8, "max");
-    const afterCollapse = (await outer.boundingBox()).height;
+    const afterCollapse = (await waitStandaloneFit(frame, "Tail")).height;
     assert.ok(afterCollapse <= collapsed + 8);
+    assert.ok(afterCollapse < expanded - 40);
     const inner = await graphic.locator("html").evaluate((html) => ({
       body: html.ownerDocument.body.scrollHeight,
       doc: html.scrollHeight,
