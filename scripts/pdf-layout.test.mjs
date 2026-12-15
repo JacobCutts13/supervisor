@@ -8,7 +8,7 @@ test("reader renders headings, wrapped and nested items, indented code and align
   const bundle = await build({
     stdin: {
       contents: `
-    import { pageLayout, renderPdf } from "./pilot/pdf-layout.ts";
+    import { pageLayout, renderPdf } from "./src/pdf-layout.ts";
     Object.assign(window,{pageLayout,renderPdf});`,
       resolveDir: process.cwd(),
     },
@@ -22,7 +22,7 @@ test("reader renders headings, wrapped and nested items, indented code and align
     '<main data-modules><section><div id="passage"></div></section></main>',
   );
   await page.addStyleTag({
-    content: await readFile("pilot/module-widget.css", "utf8"),
+    content: await readFile("src/module-widget.css", "utf8"),
   });
   await page.addScriptTag({ content: bundle.outputFiles[0].text });
   for (const width of [360, 1024]) {
@@ -92,9 +92,9 @@ test("Chromium PDF preserves code clipboard whitespace, legacy note position and
   const bundle = await build({
     stdin: {
       contents: `
-    import {pageLayout,renderPdf} from "./pilot/pdf-layout.ts";
-    import {insertFigures} from "./pilot/figure-widget.ts";
-    import {noteWidget} from "./pilot/note-widget.ts";
+    import {pageLayout,renderPdf} from "./src/pdf-layout.ts";
+    import {insertFigures} from "./src/figure-widget.ts";
+    import {noteWidget} from "./src/note-widget.ts";
     Object.assign(window,{pageLayout,renderPdf,insertFigures,noteWidget});`,
       resolveDir: process.cwd(),
     },
@@ -219,7 +219,7 @@ test("two consecutive short rows cannot silently shift cells into the first colu
     .trim();
   const js = await build({
     stdin: {
-      contents: 'export {pageLayout} from "./pilot/pdf-layout.ts"',
+      contents: 'export {pageLayout} from "./src/pdf-layout.ts"',
       resolveDir: process.cwd(),
     },
     bundle: true,

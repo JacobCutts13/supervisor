@@ -1,9 +1,9 @@
-import { documentChunks } from "../pilot/document-chunks.ts";
-import { deriveUserId } from "../pilot/user-id.ts";
+import { documentChunks } from "../src/document-chunks.ts";
+import { deriveUserId } from "../src/user-id.ts";
 import { pathToFileURL } from "node:url";
 import { del, list, put } from "@vercel/blob";
 import postgres from "postgres";
-import { accountDeleted, deletionMarker } from "../pilot/account.ts";
+import { accountDeleted, deletionMarker } from "../src/account.ts";
 
 export async function eraseStudyData(userId, storage, eraseSearch) {
   deletionMarker(userId); // Validate before constructing storage paths.

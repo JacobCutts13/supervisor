@@ -13,7 +13,7 @@ import { exportJWK, generateKeyPair, SignJWT } from "jose";
 test("MCP OAuth discovery, PKCE exchange, refresh and learner ownership", async t => {
   const dir = await mkdtemp(join(process.cwd(), ".oauth-test-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
-  await build({ entryPoints: ["pilot/auth.ts", "pilot/http.ts", "api/oauth-metadata.ts"],
+  await build({ entryPoints: ["src/auth.ts", "src/http.ts", "api/oauth-metadata.ts"],
     outdir: dir, bundle: true, packages: "external", platform: "node", format: "esm",
     plugins: [{ name: "synthetic-account-block", setup(build) {
       build.onResolve({ filter: /^@vercel\/blob$/ }, () => ({ path: "blob", namespace: "test" }));
@@ -41,9 +41,9 @@ test("MCP OAuth discovery, PKCE exchange, refresh and learner ownership", async 
   Object.assign(process.env, { SUPERVISOR_ORIGIN: origin, OAUTH_ISSUER: origin,
     OAUTH_JWKS_URL: origin + "/keys", OAUTH_SCOPE: "study", PILOT_KEY: key });
   const load = path => import(pathToFileURL(join(dir, path)));
-  const { authenticateUser } = await load("pilot/auth.js");
+  const { authenticateUser } = await load("src/auth.js");
   const { default: metadata } = await load("api/oauth-metadata.js");
-  const { default: mcp } = await load("pilot/http.js");
+  const { default: mcp } = await load("src/http.js");
   const sign = (sub, aud = resource, scope = "study", typ = "at+jwt") =>
     new SignJWT({ scope, client_id: "client" }).setSubject(sub).setIssuer(origin)
       .setAudience(aud).setIssuedAt().setExpirationTime("5m")

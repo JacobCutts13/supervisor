@@ -50,7 +50,7 @@ The gate now compares against independently captured `scripts/fixtures/support-c
 
 Choices show their grade, correct answer and rationale until the learner selects Continue. Text and visualizer modules also have a right-aligned Continue. Written submissions show a compact pending status while awaiting feedback. Failed progress saves expose Retry saving progress without resubmitting the answer. Resume reconciles saved grades without replaying focus, animation or host messaging.
 
-`module-interactions.test.mjs` exercises the production bundle through AppBridge at 360/640 in both themes: every note field, raw Markdown anchors with visible quotes, unchanged section geometry, viewport clamping, Undo, overlapping unread acknowledgements, copy and draft protection. It exercises delayed saves and keyboard progression. `pilot-local.test.mjs` covers real MCP lost responses, fresh sessions and final host handoff; PostgreSQL runs must have zero skips. Citation excerpts scroll within a bounded explicit-activation popover.
+`module-interactions.test.mjs` exercises the production bundle through AppBridge at 360/640 in both themes: every note field, raw Markdown anchors with visible quotes, unchanged section geometry, viewport clamping, Undo, overlapping unread acknowledgements, copy and draft protection. It exercises delayed saves and keyboard progression. `mcp-local.test.mjs` covers real MCP lost responses, fresh sessions and final host handoff; PostgreSQL runs must have zero skips. Citation excerpts scroll within a bounded explicit-activation popover.
 
 `progression-note-race.test.mjs` checks delayed progress success/failure while editing notes, preserving drafts and Undo, and eventual reveal or retry after closing or saving.
 
@@ -58,7 +58,7 @@ Choices show their grade, correct answer and rationale until the learner selects
 
 Choice rows submit on click, Enter or Space; there are no radio circles or separate Check answer action. Selecting passage text still opens notes without submitting. Widget-only grading metadata supplies immediate feedback while persistence runs in the background. The next card reveals after the feedback dwell independently of persistence, except while a note editor is open. A failed acknowledgement offers `Retry saving answer` with the same attempt ID. Tool-result events retain their existing handling; automatic delivery of future note replies is not guaranteed. Final chat continuation waits for outstanding saves and retains the existing composer-Send wording.
 
-Run `node --test scripts/answer-latency.test.mjs` for gated persistence, rapid answers and lost-response retry behavior. The server idempotency and same-ID replay case lives in `scripts/pilot-local.test.mjs`. Run `node scripts/benchmark-interactions.mjs` separately from tests/builds for the synthetic AppBridge timing report. Actual Claude-host latency is unmeasured by this harness.
+Run `node --test scripts/answer-latency.test.mjs` for gated persistence, rapid answers and lost-response retry behavior. The server idempotency and same-ID replay case lives in `scripts/mcp-local.test.mjs`. Run `node scripts/benchmark-interactions.mjs` separately from tests/builds for the synthetic AppBridge timing report. Actual Claude-host latency is unmeasured by this harness.
 
 Lesson progress appears once and updates when answers are saved or modules are appended. Each question displays its prompt as a heading and carries a numbered label. Text and visualizer modules are skipped when numbering questions. The diagram’s top-right arrow button toggles fullscreen when the host supports it. The pencil beside a learner note opens the editor. Run `scripts/lesson-scroll.test.mjs` with Node’s test runner to check numbering, card spacing, and both iframe and host scroll through Continue, note edits and save acknowledgements.
 
@@ -66,7 +66,7 @@ Text module Continue reveals immediately, with no tool round trip on the reveal 
 
 ## Multiple correct selections
 
-`correctIndices` and `choiceIndices` are canonical arrays. One correct choice submits on click, Enter or Space; several correct choices use checkbox rows and Submit. Empty selections cannot submit. Exact sets grade correct; subsets/supersets grade incorrect. Saved feedback retains selected, missed and wrong choices. Text selection never activates a row. `scripts/answer-latency.test.mjs` covers keyboard, text selection, multi-selection feedback and queued writes; `scripts/pilot-local.test.mjs` covers invalid arrays, exact grading, reordered replay and same-ID replay. See `docs/array-answer-rollout.md` before deploying over stored sessions.
+`correctIndices` and `choiceIndices` are canonical arrays. One correct choice submits on click, Enter or Space; several correct choices use checkbox rows and Submit. Empty selections cannot submit. Exact sets grade correct; subsets/supersets grade incorrect. Saved feedback retains selected, missed and wrong choices. Text selection never activates a row. `scripts/answer-latency.test.mjs` covers keyboard, text selection, multi-selection feedback and queued writes; `scripts/mcp-local.test.mjs` covers invalid arrays, exact grading, reordered replay and same-ID replay. See `docs/array-answer-rollout.md` before deploying over stored sessions.
 
 ## Written answers (draft acceptance)
 

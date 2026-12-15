@@ -10,7 +10,7 @@ import { pathToFileURL } from 'node:url';
 test('agent text preserves Markdown and Unicode, retries and ownership, and rejects fake PDF anchors', async t => {
   const dir = await mkdtemp(join(process.cwd(), '.text-test-'));
   t.after(() => rm(dir, {recursive:true, force:true}));
-  await build({entryPoints:['pilot/sources.ts','pilot/server.ts','pilot/state.ts'],bundle:true,packages:'external',platform:'node',format:'esm',outdir:dir});
+  await build({entryPoints:['src/sources.ts','src/server.ts','src/state.ts'],bundle:true,packages:'external',platform:'node',format:'esm',outdir:dir});
   const { createSourceAccess } = await import(pathToFileURL(join(dir,'sources.js')));
   const files = new Map();
   const store = {

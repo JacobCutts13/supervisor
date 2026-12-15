@@ -2,7 +2,7 @@ import { build } from "esbuild";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 
-export async function buildWidget(entry = "pilot/widget.ts") {
+export async function buildWidget(entry = "src/widget.ts") {
   const widget = await build({
     entryPoints: [entry],
     bundle: true,
@@ -20,5 +20,5 @@ body{font:16px Georgia;color:light-dark(#20392e,#eff5ef);background:light-dark(#
 html{color-scheme:light dark}main{max-width:40em;margin:auto;padding:12px}
 button{display:block;padding:12px;margin:6px 0;width:100%;text-align:left;color:inherit;background:transparent;border:1px solid}
 ${css}
-${readFileSync(new URL("../pilot/ui.css", import.meta.url), "utf8")}</style><main aria-live="polite">Opening Supervisor…</main><script>${source}</script>`;
+${readFileSync(new URL("../src/ui.css", import.meta.url), "utf8")}</style><main aria-live="polite">Opening Supervisor…</main><script>${source}</script>`;
 }

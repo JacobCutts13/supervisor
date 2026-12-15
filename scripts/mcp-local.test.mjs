@@ -16,7 +16,7 @@ async function learner(t, access, html = "", sessionStore) {
   const dir = await mkdtemp(join(process.cwd(), ".pilot-test-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
   await build({
-    entryPoints: {server:"pilot/server.ts", state:"pilot/state.ts", modules:"pilot/modules.ts", relay:"desktop/server.ts"},
+    entryPoints: {server:"src/server.ts", state:"src/state.ts", modules:"src/modules.ts", relay:"desktop/server.ts"},
     bundle: true,
     packages: "external",
     platform: "node",
@@ -168,7 +168,7 @@ test("search saved passages and modules across retries and learners", { skip: !p
   });
   const dir = await mkdtemp(join(process.cwd(), ".pilot-test-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
-  await build({ entryPoints: ["pilot/sources.ts"], bundle: true, packages: "external", platform: "node", format: "esm", outdir: dir });
+  await build({ entryPoints: ["src/sources.ts"], bundle: true, packages: "external", platform: "node", format: "esm", outdir: dir });
   const { createSourceAccess } = await import(pathToFileURL(join(dir, "sources.js")));
   const { chromium } = await import("playwright-core");
   const browser = await chromium.launch({ timeout: 15000 });
@@ -461,7 +461,7 @@ test("select the second passage, save a note, then reopen the agent reply in a f
   const html = await buildWidget();
   const dir = await mkdtemp(join(process.cwd(), ".pilot-test-"));
   t.after(() => rm(dir,{recursive:true,force:true}));
-  await build({entryPoints:["pilot/sources.ts"],bundle:true,packages:"external",platform:"node",format:"esm",outdir:dir});
+  await build({entryPoints:["src/sources.ts"],bundle:true,packages:"external",platform:"node",format:"esm",outdir:dir});
   const {createSourceAccess} = await import(pathToFileURL(join(dir,"sources.js")));
   const accessFor = id => ({
     ...createSourceAccess(id, "test", "https://example.test", {listIds:async () => []}),
@@ -592,7 +592,7 @@ test("a whole saved article retains Unicode Markdown and late repeated-passage n
   t.after(async () => { await sql`delete from notes where user_id=${userId}`; await sql.end(); });
   const dir = await mkdtemp(join(process.cwd(), ".pilot-test-"));
   t.after(() => rm(dir, {recursive:true,force:true}));
-  await build({entryPoints:["pilot/sources.ts"],bundle:true,packages:"external",platform:"node",format:"esm",outdir:dir});
+  await build({entryPoints:["src/sources.ts"],bundle:true,packages:"external",platform:"node",format:"esm",outdir:dir});
   const {createSourceAccess} = await import(pathToFileURL(join(dir,"sources.js")));
   const sourceId = randomUUID();
   const text = "# Café 🦉\n\nStudy **it**.\n\n" + "La lumière traverse le prisme. ".repeat(480) +
@@ -716,7 +716,7 @@ test("citations show only owned PDF text and preserve multiple same-page referen
   };
   const dir = await mkdtemp(join(process.cwd(), ".pilot-test-"));
   t.after(() => rm(dir, {recursive:true,force:true}));
-  await build({entryPoints:["pilot/sources.ts"],bundle:true,packages:"external",platform:"node",format:"esm",outdir:dir});
+  await build({entryPoints:["src/sources.ts"],bundle:true,packages:"external",platform:"node",format:"esm",outdir:dir});
   const {createSourceAccess} = await import(pathToFileURL(join(dir,"sources.js")));
   const own = await learner(t, createSourceAccess(userId,"test","https://example.test",storage));
   const {client} = await own.connect();

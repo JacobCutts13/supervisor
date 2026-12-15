@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { metadata } from "../pilot/auth.js";
+import { metadata } from "../src/auth.js";
 
 export default function handler(req: IncomingMessage, res: ServerResponse) {
   if (!metadata) return res.writeHead(404).end();

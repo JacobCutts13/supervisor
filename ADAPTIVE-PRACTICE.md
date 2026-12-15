@@ -6,7 +6,7 @@ Baseline: main ad537c1. Policy source: Jacob's entire socratic-tutor SKILL.md, r
 
 | Requirement | Implementation | Verification |
 | --- | --- | --- |
-| Intent guard, placement before teaching, 4–10 subskills and 3–5 one-at-time diagnostic questions | Phase 1: server initialization instructions in pilot/tutoring.ts; host asks in chat | Real host transcript: one-off explanation stays one-off; tutoring begins with diagnosis and no leaked solution |
+| Intent guard, placement before teaching, 4–10 subskills and 3–5 one-at-time diagnostic questions | Phase 1: server initialization instructions in src/tutoring.ts; host asks in chat | Real host transcript: one-off explanation stays one-off; tutoring begins with diagnosis and no leaked solution |
 | Targeted narrower probes, explanation after 2–3 failed probes or request | Phase 1 host guidance; chat avoids current MC answer exposure | Same source, two users with different expressed misconceptions must receive different targeted probes; “just tell me” explains immediately |
 | Written evidence and persisted feedback | Phase 2: sibling implementation owns module schema, response persistence and UI; public naming requires Jacob approval | Submit partial and incorrect written answers, reopen in fresh chat, recover verbatim evidence and rationale |
 | Earned levels and fresh-chat progress | Phase 3: persist source-linked subskills, evidence references, rationale and coverage using approved vocabulary; schema decision pending | Two independent checks including unprompted recall before promotion; retries after exposure never count; unknown coverage stays unknown; resume restores rationale |
@@ -16,7 +16,7 @@ Phase 1 is guidance only. It neither enforces host compliance nor persists a ski
 
 ## Integration contract
 
-pilot/tutoring.ts and server initialization belong to this slice. The written-answer implementation owns pilot/modules.ts and widget/persistence changes. Keep tool descriptions factual: no model-behavior directives or instructions about other tools. Once written responses can withhold answers, revise the policy's explicit chat fallback. Preserve Continue and pilot/module-messaging.ts. Current host delivery populates the composer and requires Send; successful transport is not evidence of an automatic turn.
+src/tutoring.ts and server initialization belong to this slice. The written-answer implementation owns src/modules.ts and widget/persistence changes. Keep tool descriptions factual: no model-behavior directives or instructions about other tools. Once written responses can withhold answers, revise the policy's explicit chat fallback. Preserve Continue and src/module-messaging.ts. Current host delivery populates the composer and requires Send; successful transport is not evidence of an automatic turn.
 
 No UI changes occur here. Any later UI implementation must cite actual Plain support-app component paths after inspecting that repository, rather than treating this document as visual evidence.
 
@@ -26,4 +26,4 @@ Run both algebra and clinical reasoning examples with synthetic source material,
 
 ## Protocol basis
 
-MCP initialization supports server instructions: https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle . Installed SDK types and local typechecking validate the constructor integration. Host messaging implementation is pilot/module-messaging.ts; actual composer/Send behavior is an observed host constraint, not an MCP guarantee.
+MCP initialization supports server instructions: https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle . Installed SDK types and local typechecking validate the constructor integration. Host messaging implementation is src/module-messaging.ts; actual composer/Send behavior is an observed host constraint, not an MCP guarantee.

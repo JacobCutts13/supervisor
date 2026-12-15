@@ -100,7 +100,7 @@ if (process.argv[2] === "serve") {
   const dir = await mkdtemp(resolve("node_modules/.session-host-"));
   try {
     const bundle = join(dir, "server.mjs");
-    await build({ entryPoints: ["pilot/server.ts"], bundle: true, platform: "node", packages: "external", format: "esm", outfile: bundle });
+    await build({ entryPoints: ["src/server.ts"], bundle: true, platform: "node", packages: "external", format: "esm", outfile: bundle });
     const config = join(dir, "config.json");
     const eventsFile = join(dir,"events.log");
     await writeFile(config, JSON.stringify({ mcpServers: { supervisor: { command: process.execPath,

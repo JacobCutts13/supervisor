@@ -39,7 +39,7 @@ Measured on macOS 26.7.3 arm64, Node 22.22.2 and Chromium headless shell 159.0.8
 npm ci
 npx playwright-core install chromium --only-shell
 baseline=$(mktemp -d)
-git archive 8e839bc pilot | tar -x -C "$baseline"
+git archive 8e839bc src | tar -x -C "$baseline"
 ln -s "$PWD/node_modules" "$baseline/node_modules"
 BENCH_BASE_DIR="$baseline" node scripts/benchmark-creation.mjs > creation-runs.jsonl
 ```
