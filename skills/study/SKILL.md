@@ -21,10 +21,10 @@ For a `visualizer`, author one self-contained `<!doctype html>` document with in
 
 Create a standalone, interactive teaching diagram. When a source figure exists, preserve its visual structure, spatial relationships and terminology.
 
-- In a padded callout, give one short explanation and one thing to try. Keep the heading inline.
-- Let learners act directly on available items from the start. Mark each action with an indigo (`#525CDB`) border. Use subtle fills for state.
-- Show changes in place. Use dashed placeholders for empty slots and a border for the next item instead of a badge.
-- Keep the diagram compact. Give labels their own space clear of arrows and boxes in every state.
+- Use one padded callout (25 words total) with a bold inline takeaway and one action to try.
+- Start at the decision, setup complete. Let learners act on independent parts in any order. Outline those parts in indigo (`#525CDB`), keeping fills for state.
+- Show consequences in place, without commentary. Use rounded boxes, dashed empty slots and a border for the next item.
+- Keep the diagram compact. Place annotations above or below rows, clear of arrows.
 - At 300px wide keep text at least 12px after scaling. Size boxes for their longest label with padding and wrap only between words. Prefer HTML labels and reserve SVG for connectors.
 
 Start with a short `multipleChoice` check for recognition, recall, or a simple prediction. Use plausible distractors tied to common mistakes and give a brief rationale after submission. For a straightforward concept, one choice check can complete the section. Use two checks when each tests a distinct idea. Prefer another choice check for a straightforward application. Use `freeText` only when the learner needs to explain a cause, justify a prediction, diagnose a flaw, or transfer the concept to a new case. Put it after the simpler check when both fit. With one slot, choose the simplest format that measures the goal. Honor an explicit request for written practice.
