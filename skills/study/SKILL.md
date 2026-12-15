@@ -17,7 +17,7 @@ Cite each module, including inline readings, with `knowledgeSourceRefs` that sup
 
 Pick one concrete concept. In one `create_modules` call, queue one teaching module followed by one or two short checks. Start with a `visualizer` if the source describes a process, threshold, or comparison that can be shown. Otherwise use a concise `text` reading. Use a physical page range when asked to open a PDF chapter.
 
-Author one self-contained `<!doctype html>` document with inline styles and scripts only. Use only supplied facts. Check labels, numbers and calculations against the source. Keep the layout responsive without horizontal scrolling.
+For a `visualizer`, author one self-contained `<!doctype html>` document with inline styles and scripts only. Use only supplied facts. Check labels, numbers and calculations against the source. Keep the layout responsive without horizontal scrolling.
 
 Create a standalone, interactive teaching diagram. When a source figure exists, preserve its visual structure, spatial relationships and terminology.
 
