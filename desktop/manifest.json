@@ -18,7 +18,7 @@
     "token": {
       "type": "string",
       "title": "Personal study token",
-      "description": "Paste the private pilot token supplied by the organizer.",
+      "description": "Paste the private Supervisor token supplied by the organizer.",
       "sensitive": true,
       "required": true
     }

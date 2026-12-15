@@ -29,7 +29,7 @@ test("native PDF transfer through discovery, private staging, retry and readback
       return blobs.has(path) ? {statusCode:200,stream:blobs.get(path)} : null;
     }`;
   await build({
-    entryPoints: ["pilot/http.ts", "pilot/source-http.ts", "pilot/source-links.ts", "pilot/upload-file.ts"],
+    entryPoints: ["src/http.ts", "src/source-http.ts", "src/source-links.ts", "src/upload-file.ts"],
     outdir: dir,
     bundle: true,
     platform: "node",

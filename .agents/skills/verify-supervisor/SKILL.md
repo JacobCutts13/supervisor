@@ -13,7 +13,7 @@ Check that an unauthenticated POST to the intended endpoint returns 401. Run `cu
 
 ## Drive
 
-Use the [feature map](features/README.md) to select the user path affected by a change. The deployed tests require Chrome and the matching ignored .invite-signing-key. For a PDF attached in Claude, follow the simulated transfer and live acceptance steps in [Upload and reopen a PDF](features/sources.md). Run `npm run test:mvp` for file and module changes and `npm run test:pilot` for the tool removal checks and packaged relay. For host integration changes, also exercise the installed extension in a fresh Claude chat using PILOT.md. Report the native result separately.
+Use the [feature map](features/README.md) to select the user path affected by a change. The deployed tests require Chrome and the matching ignored .invite-signing-key. For a PDF attached in Claude, follow the simulated transfer and live acceptance steps in [Upload and reopen a PDF](features/sources.md). Run `npm run test:mvp` for file and module changes and `npm run test:mcp` for the tool removal checks and packaged relay. For host integration changes, also exercise the installed extension in a fresh Claude chat using MCP.md. Report the native result separately.
 
 ## Evidence
 

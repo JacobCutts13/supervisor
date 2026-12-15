@@ -63,7 +63,7 @@ const started = performance.now();
 async function load(root, skillPath, label) {
   const outdir = join(dir, label);
   await build({
-    absWorkingDir: root, entryPoints: ["pilot/server.ts", "pilot/state.ts", "pilot/sources.ts", "pilot/search.ts"],
+    absWorkingDir: root, entryPoints: ["src/server.ts", "src/state.ts", "src/sources.ts", "src/search.ts"],
     splitting: true,
     bundle: true, packages: "external", platform: "node", format: "esm", outdir,
   });

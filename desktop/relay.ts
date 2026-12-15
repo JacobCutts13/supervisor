@@ -19,7 +19,7 @@ async function main() {
 }
 main().catch(() => {
   console.error(
-    "Supervisor could not connect. Check the pilot token and internet connection.",
+    "Supervisor could not connect. Check the Supervisor token and internet connection.",
   );
   process.exitCode = 1;
 });

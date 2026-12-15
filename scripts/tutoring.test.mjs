@@ -14,9 +14,9 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 test("HTTP and Desktop relay clients receive the same tutoring policy", async t => {
   const dir = await mkdtemp(join(process.cwd(), ".tutoring-test-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
-  await build({ entryPoints: ["pilot/server.ts", "desktop/server.ts"], outdir: dir,
+  await build({ entryPoints: ["src/server.ts", "desktop/server.ts"], outdir: dir,
     bundle: true, packages: "external", platform: "node", format: "esm" });
-  const { createServer } = await import(pathToFileURL(join(dir, "pilot/server.js")));
+  const { createServer } = await import(pathToFileURL(join(dir, "src/server.js")));
   const { createRelay } = await import(pathToFileURL(join(dir, "desktop/server.js")));
   const server = createServer({ load: async () => ({ session: {} }), save: async () => {} }, "");
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: () => "tutoring-test" });

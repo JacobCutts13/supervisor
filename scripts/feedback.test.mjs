@@ -13,7 +13,7 @@ test('feedback discovery, validation, durable retries, isolation and reviewed pu
  process.env.DATABASE_URL=process.env.SUPERVISOR_FEEDBACK_TEST_URL;
  const dir=await mkdtemp(`${process.cwd()}/.feedback-test-`);
  t.after(()=>rm(dir,{recursive:true,force:true}));
- await build({entryPoints:['pilot/feedback.ts','pilot/server.ts'],outdir:dir,bundle:true,packages:'external',platform:'node',format:'esm'});
+ await build({entryPoints:['src/feedback.ts','src/server.ts'],outdir:dir,bundle:true,packages:'external',platform:'node',format:'esm'});
  const {createFeedback}=await import(`${dir}/feedback.js`);
  const {createServer}=await import(`${dir}/server.js`);
  const sql=postgres(process.env.DATABASE_URL,{max:1});

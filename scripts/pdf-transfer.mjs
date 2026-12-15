@@ -69,7 +69,7 @@ async function begin(input) {
 
 async function upload(target, body) {
   const url = new URL(target.url);
-  assert.ok(url.origin === endpoint.origin, "Expected the pilot's own upload host");
+  assert.ok(url.origin === endpoint.origin, "Expected Supervisor's own upload host");
   assert.ok(["omit", "include"].includes(target.credentials));
   const headers = new Headers(target.headers);
   assert.ok(!headers.has("authorization") && !headers.has("cookie"));

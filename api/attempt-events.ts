@@ -1,1 +1,1 @@
-export { default } from "../pilot/attempt-http.js";
+export { default } from "../src/attempt-http.js";

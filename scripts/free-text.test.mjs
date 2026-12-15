@@ -10,7 +10,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { BlobPreconditionFailedError } from '@vercel/blob';
 test('written attempts preserve originals, isolate learners, replay safely and reject additional answers', async t => {
  const dir=await mkdtemp(join(process.cwd(),'.free-test-')); t.after(()=>rm(dir,{recursive:true,force:true}));
- await build({entryPoints:['pilot/server.ts','pilot/state.ts','pilot/attempt-links.ts'],bundle:true,packages:'external',platform:'node',format:'esm',outdir:dir});
+ await build({entryPoints:['src/server.ts','src/state.ts','src/attempt-links.ts'],bundle:true,packages:'external',platform:'node',format:'esm',outdir:dir});
  const {createServer}=await import(pathToFileURL(join(dir,'server.js')));
  const {initial}=await import(pathToFileURL(join(dir,'state.js')));
  async function learner(){let session=initial(),revision=0,conflict=false;

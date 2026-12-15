@@ -80,7 +80,7 @@ try {
     const outdir = join(dir, name);
     await build({
       absWorkingDir: root,
-      entryPoints: ["pilot/server.ts", "pilot/state.ts", "pilot/sources.ts"],
+      entryPoints: ["src/server.ts", "src/state.ts", "src/sources.ts"],
       bundle: true,
       packages: "external",
       platform: "node",

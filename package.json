@@ -5,10 +5,11 @@
   "main": "index.js",
   "scripts": {
     "test": "tsc --noEmit && node --test scripts/*.test.mjs",
-    "build": "tsc --noEmit && node scripts/build-pilot.mjs && vite build && mv dist/index.html shell.html",
+    "build": "tsc --noEmit && node scripts/build-mcpb.mjs && vite build && mv dist/index.html shell.html",
     "dev": "vite",
     "test:mvp": "node scripts/mvp-e2e.mjs",
-    "test:pilot": "node scripts/pilot-e2e.mjs && node scripts/pilot-ui.mjs",
+    "test:mcp": "node scripts/mcp-deployed-e2e.mjs && node scripts/mcp-relay-ui.mjs",
+    "test:pilot": "npm run test:mcp",
     "test:transfer": "node scripts/pdf-transfer.mjs"
   },
   "repository": {

@@ -1,4 +1,4 @@
-# Supervisor MCP pilot
+# Supervisor MCP
 
 ## Connect from Claude for browser uploads
 
@@ -14,7 +14,7 @@ The PDF and module workflow is described in [MVP.md](MVP.md). In a fresh chat as
 
 In a skill-capable host, Supervisor advertises `study` at `skill://study/SKILL.md`. Ask for a lesson from a topic or selected source. The current section opens with a concise reading or diagram and queues the checks that follow. Submitted written reasoning determines whether the tutor continues to the next section or probes a gap.
 
-Run `npm test` for credential-free MCP behavior checks. After building, run `npm run test:mvp` for the deployed PDF, module, and browser flow and `npm run test:pilot` for the tool removal checks and packaged relay. The deployed checks require Chrome and the matching signing key and use synthetic learners.
+Run `npm test` for credential-free MCP behavior checks. After building, run `npm run test:mvp` for the deployed PDF, module, and browser flow and `npm run test:mcp` for the tool removal checks and packaged relay. The deployed checks require Chrome and the matching signing key and use synthetic learners.
 
 ## Earlier chapter records
 
@@ -22,13 +22,13 @@ The chapter quiz creator and sample fallback are retired. create_modules display
 
 ## Installation and test credentials
 
-Build with `npm ci && npm run build` (Node 22.12+ and zip). Download [the Claude Desktop extension](https://supervisor-study.vercel.app/supervisor.mcpb), open it in Claude Desktop, and enter a personal pilot token in its sensitive setting. The online relay targets the production Supervisor endpoint. Keep tokens out of conversations and issues.
+Build with `npm ci && npm run build` (Node 22.12+ and zip). Download [the Claude Desktop extension](https://supervisor-study.vercel.app/supervisor.mcpb), open it in Claude Desktop, and enter your personal Supervisor token in its sensitive setting. The online relay targets the production Supervisor endpoint. Keep tokens out of conversations and issues.
 
-For a separate deployment, connect a private Blob store to Vercel, set PILOT_KEY to a random signing key and change the relay endpoint. On the organizer's machine, keep that key in a private ignored file named .invite-signing-key and run `node scripts/issue-token.mjs .invite-learner-name`. A token grants access to one session. Rotating the signing key revokes all tokens. These instructions apply to manually issued pilot tokens.
+For a separate deployment, connect a private Blob store to Vercel, set PILOT_KEY to a random signing key and change the relay endpoint. On the organizer's machine, keep that key in a private ignored file named .invite-signing-key and run `node scripts/issue-token.mjs .invite-learner-name`. A token grants access to one session. Rotating the signing key revokes all tokens. These instructions apply to manually issued Supervisor tokens signed with PILOT_KEY.
 
 ## End-to-end tests
 
-Run `npm run test:pilot` against the deployed pilot using the matching local signing key and installed Chrome. It creates fresh synthetic learner records in the private store.
+Run `npm run test:mcp` against the deployed MCP endpoint using the matching local signing key and installed Chrome. It creates fresh synthetic learner records in the private store. `npm run test:pilot` remains a backwards-compatible alias.
 
 | Scenario                                | Pass condition                                                                                                                                                                                                          |
 | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

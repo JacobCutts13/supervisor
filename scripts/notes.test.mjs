@@ -18,7 +18,7 @@ test(
     const dir = await mkdtemp(join(process.cwd(), ".pilot-test-"));
     t.after(() => rm(dir, { recursive: true, force: true }));
     await build({
-      entryPoints: ["pilot/notes.ts"],
+      entryPoints: ["src/notes.ts"],
       outdir: dir,
       bundle: true,
       packages: "external",

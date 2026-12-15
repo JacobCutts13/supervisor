@@ -4,7 +4,7 @@ import { build } from 'esbuild';
 import { chromium } from 'playwright-core';
 
 test('note composer ignores composition and repeat, then saves once with modifier Enter', async t => {
-  const bundle = await build({ stdin: { contents: `import { noteWidget } from './pilot/note-widget.ts';
+  const bundle = await build({ stdin: { contents: `import { noteWidget } from './src/note-widget.ts';
     window.saved = [];
     noteWidget(async change => { window.saved.push(change); return {}; }, () => {}) (
       document.querySelector('p'), 'module', 'text', []);`, resolveDir: process.cwd() }, bundle: true, write: false });
