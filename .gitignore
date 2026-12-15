@@ -11,3 +11,4 @@ study-widget.html
 .desktop-build/
 public/supervisor.mcpb
 .DS_Store
+.pilot-test-*/

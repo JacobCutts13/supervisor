@@ -30,12 +30,12 @@ The original practice scenarios draw on the [AHRQ SBAR communication framework](
 
 MIT licensed.
 
-## MCP pilot
+## MCP in Claude Desktop
 
-The [MCP pilot](PILOT.md) adds durable study sessions and a Claude Desktop extension.
+The [MCP setup guide](MCP.md) documents durable study sessions, the Claude Desktop extension, OAuth, and deployed verification.
 
 ## Local verification
 
-Run `npm ci` and `npm test` with Node 22.12 or newer. The command type-checks the checkout and drives the pilot MCP tools with isolated in-memory storage. It needs no credentials. To run the same check before pushing, enable the checked-in hook with `git config --local core.hooksPath .githooks` in a checkout without an existing hook configuration. GitHub Actions runs the command on pushes and pull requests. The deployed storage, HTTP authentication, and widget checks use `npm run test:pilot` as described in PILOT.md.
+Run `npm ci` and `npm test` with Node 22.12 or newer. The command type-checks the checkout and drives the Supervisor MCP tools with isolated in-memory storage. It needs no credentials. To run the same check before pushing, enable the checked-in hook with `git config --local core.hooksPath .githooks` in a checkout without an existing hook configuration. GitHub Actions runs the command on pushes and pull requests. The deployed storage, HTTP authentication, and widget checks use `npm run test:mcp` as described in MCP.md.
 
 [Supervisor privacy notice](public/privacy.html) · [Operator account-deletion instructions](ACCOUNT-DELETION.md)
