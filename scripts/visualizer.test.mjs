@@ -725,3 +725,14 @@ test("standalone HTML remounts when saved document html changes", async (t) => {
     assert.notEqual(await handleBefore?.evaluate((el, after) => el === after, handleAfter), true);
   });
 });
+
+test("empty lessons show upload guidance at phone width", async (t) => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const frame = await mountActivity(page, await buildWidget(), {}, {
+    content: [],
+    structuredContent: { modules: [] },
+  }, () => { throw Error("An empty lesson must not save progress."); });
+  await frame.getByText(/No study modules have been saved/).waitFor({ timeout: 5000 });
+});
