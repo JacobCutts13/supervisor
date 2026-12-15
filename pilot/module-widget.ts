@@ -856,6 +856,7 @@ export function mountModules(
       child.remove();
     }
     if (lessonProgress.textContent !== progressText) lessonProgress.textContent = progressText;
+    if (!modules.length) root.append(contents);
     let anchor: ChildNode | null = lessonProgress.nextSibling;
     for (const module of visible) {
       const kept = keptArticles.get(module.id);
