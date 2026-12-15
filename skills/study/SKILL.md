@@ -24,8 +24,8 @@ Create a standalone, interactive teaching diagram. When a source figure exists, 
 - Introduce the concept in a concise, padded callout with a clear action for the learner to try.
 - Reserve indigo (`#525CDB`) for primary actions. Use other meaningful colours for states, reinforced by short labels.
 - Show consequences directly within the diagram. Avoid repeating visible information in commentary.
-- Give elements generous spacing and internal padding. Ensure labels remain readable and fit in every interaction state, including on narrow screens.
-- At 300px wide keep text at least 12px after scaling. Let boxes grow to fit the longest state with padding. Prefer HTML labels and reserve SVG for connectors.
+- Keep the diagram compact. Give labels their own space clear of arrows and boxes in every state.
+- At 300px wide keep text at least 12px after scaling. Size boxes for their longest label with padding and wrap only between words. Prefer HTML labels and reserve SVG for connectors.
 
 Start with a short `multipleChoice` check for recognition, recall, or a simple prediction. Use plausible distractors tied to common mistakes and give a brief rationale after submission. For a straightforward concept, one choice check can complete the section. Use two checks when each tests a distinct idea. Prefer another choice check for a straightforward application. Use `freeText` only when the learner needs to explain a cause, justify a prediction, diagnose a flaw, or transfer the concept to a new case. Put it after the simpler check when both fit. With one slot, choose the simplest format that measures the goal. Honor an explicit request for written practice.
 
