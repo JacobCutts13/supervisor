@@ -38,10 +38,14 @@ Measured on macOS 26.7.3 arm64, Node 22.22.2 and Chromium headless shell 159.0.8
 ```sh
 npm ci
 npx playwright-core install chromium --only-shell
+# Use the original harness because the baseline predates text modules.
+candidate=$(mktemp -d)
+git archive 14ca0c0 | tar -x -C "$candidate"
+ln -s "$PWD/node_modules" "$candidate/node_modules"
 baseline=$(mktemp -d)
-git archive 8e839bc src | tar -x -C "$baseline"
+git archive 8e839bc pilot | tar -x -C "$baseline"
 ln -s "$PWD/node_modules" "$baseline/node_modules"
-BENCH_BASE_DIR="$baseline" node scripts/benchmark-creation.mjs > creation-runs.jsonl
+(cd "$candidate" && BENCH_BASE_DIR="$baseline" node scripts/benchmark-creation.mjs) > creation-runs.jsonl
 ```
 
 BENCH_SAMPLES controls pairs per workload and BENCH_IO_MS controls injected storage delay. The JSONL uses process-monotonic milliseconds and per-call argument bytes.
