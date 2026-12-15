@@ -21,9 +21,9 @@ For a `visualizer`, author one self-contained `<!doctype html>` document with in
 
 Create a standalone, interactive teaching diagram. When a source figure exists, preserve its visual structure, spatial relationships and terminology.
 
-- Introduce the concept in a concise, padded callout with a clear action for the learner to try.
-- Reserve indigo (`#525CDB`) for primary actions. Use other meaningful colours for states, reinforced by short labels.
-- Show consequences directly within the diagram. Avoid repeating visible information in commentary.
+- In a padded callout, give one short explanation and one thing to try. Keep the heading inline.
+- Let learners act directly on available items from the start. Mark each action with an indigo (`#525CDB`) border. Use subtle fills for state.
+- Show changes in place. Use dashed placeholders for empty slots and a border for the next item instead of a badge.
 - Keep the diagram compact. Give labels their own space clear of arrows and boxes in every state.
 - At 300px wide keep text at least 12px after scaling. Size boxes for their longest label with padding and wrap only between words. Prefer HTML labels and reserve SVG for connectors.
 
