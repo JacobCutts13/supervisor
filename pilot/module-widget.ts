@@ -2,7 +2,7 @@ import { updatePointers } from "./update-pointers";
 import { renderPdf, type PdfBlock } from "./pdf-layout.js";
 import { insertFigures, type PdfFigure } from "./figure-widget.js";
 import { readSavedModule, referenceSavedText } from "./saved-module.js";
-import { visualizer } from "./visualizer-widget.js";
+import { notifyStandaloneDiagramExpanded, visualizer } from "./visualizer-widget.js";
 import { freeTextWidget, mergeWrittenAttempts } from "./free-text-widget";
 import type { Attempt } from "./modules";
 import { actionButton, setButtonLoading } from "./ui";
@@ -22,6 +22,28 @@ export function mountModules(
 ) {
   const messaging = moduleMessaging(app);
   const visualSteps = new Map<string, number>();
+  const standaloneDiagramSource = new WeakMap<HTMLElement, string>();
+
+  function patchStandaloneModuleChrome(section: HTMLElement, fresh: HTMLElement) {
+    const visualizer = section.querySelector(".visualizer");
+    for (const child of [...section.children]) if (child !== visualizer) child.remove();
+    for (const child of [...fresh.children]) if (!child.classList.contains("visualizer")) section.append(child);
+  }
+
+  function keepUnchangedStandaloneArticles(kept: Map<string, HTMLElement>) {
+    for (const section of root.querySelectorAll<HTMLElement>("section[data-module-id]")) {
+      const moduleId = section.dataset.moduleId;
+      if (!moduleId) continue;
+      const visualizerEl = section.querySelector<HTMLElement>(".visualizer[data-standalone-document]");
+      if (!visualizerEl) continue;
+      const original = standaloneDiagramSource.get(visualizerEl);
+      if (original === undefined) continue;
+      const mod = modules.find((m) => m.id === moduleId);
+      if (mod?.type !== "visualizer" || mod.content.html !== original) continue;
+      const article = section.closest("article");
+      if (article) kept.set(moduleId, article);
+    }
+  }
   let selectedDiagram: string | undefined;
   let fullscreen = false;
   let requestingMode = false;
@@ -32,6 +54,8 @@ export function mountModules(
     for (const control of root.querySelectorAll<HTMLButtonElement>("button[data-diagram]")) {
       const expanded = fullscreen && selectedDiagram === control.dataset.diagram;
       control.parentElement!.classList.toggle("expanded", expanded);
+      const standalone = control.parentElement!.querySelector<HTMLIFrameElement>("iframe.standalone-document");
+      if (standalone) notifyStandaloneDiagramExpanded(standalone, expanded);
       control.hidden = !supported && !expanded;
       control.title = expanded ? "Exit fullscreen" : "Expand diagram";
       control.setAttribute("aria-label", control.title);
@@ -413,12 +437,24 @@ export function mountModules(
     render(grading.has(moduleId) ? undefined : moduleId);
   }
   let deferredRender: ReturnType<typeof setTimeout> | undefined;
-  function passageInteractionActive() {
+  function activePassageModuleId() {
+    const editor = root.querySelector<HTMLElement>(".note-editor:not([hidden])");
+    if (editor) {
+      const moduleId = editor.closest("article")?.querySelector<HTMLElement>("[data-module-id]")?.dataset.moduleId;
+      if (moduleId) return moduleId;
+    }
     const selection = window.getSelection();
-    const anchor = selection?.anchorNode;
-    const element = anchor instanceof Element ? anchor : anchor?.parentElement;
-    return Boolean((!selection?.isCollapsed && element?.closest(".markdown") && root.contains(element))
-      || root.querySelector(".note-editor:not([hidden])"));
+    if (selection && !selection.isCollapsed) {
+      const anchor = selection.anchorNode;
+      const element = anchor instanceof Element ? anchor : anchor?.parentElement;
+      if (element?.closest(".markdown") && root.contains(element)) {
+        return element.closest("article")?.querySelector<HTMLElement>("[data-module-id]")?.dataset.moduleId;
+      }
+    }
+    return undefined;
+  }
+  function passageInteractionActive() {
+    return activePassageModuleId() !== undefined;
   }
   function revealModule(id: string, focusCard: boolean) {
     const card = root.querySelector<HTMLElement>('[data-module-id="' + CSS.escape(id) + '"]');
@@ -437,11 +473,11 @@ export function mountModules(
   lessonProgress.setAttribute("aria-label", "Lesson progress");
   root.prepend(lessonProgress);
   function render(focusModuleId?: string, refresh = false) {
-    let retained: HTMLElement | null = null;
     syncStreams();
     const ready = [...submissions].filter(([moduleId, submitted]) => !pending.has(moduleId)
       && modules.find(m => m.id === moduleId)?.attempts.some(a => a.id === submitted.attemptId && a.assessment));
-    const editingPassage = passageInteractionActive();
+    const activePassageId = activePassageModuleId();
+    const editingPassage = activePassageId !== undefined;
     if (editingPassage) for (const [moduleId] of ready) submissions.delete(moduleId);
     if (editingPassage) {
       if (deferredRender === undefined) deferredRender = setTimeout(() => {
@@ -449,13 +485,19 @@ export function mountModules(
         if (root.isConnected) render();
       }, 100);
       if (!refresh) return;
-      const editor = root.querySelector<HTMLElement>(".note-editor:not([hidden])");
-      retained = editor?.closest("article") ?? window.getSelection()?.anchorNode?.parentElement?.closest("article") ?? null;
-      if (!retained) return;
-
+    } else if (deferredRender !== undefined) {
+      clearTimeout(deferredRender);
+      deferredRender = undefined;
     }
-    if (!retained && deferredRender !== undefined) clearTimeout(deferredRender);
-    if (!retained) deferredRender = undefined;
+    const keptArticles = new Map<string, HTMLElement>();
+    keepUnchangedStandaloneArticles(keptArticles);
+    if (refresh && activePassageId) {
+      const article = root.querySelector<HTMLElement>(
+        `section[data-module-id="${CSS.escape(activePassageId)}"]`,
+      )?.closest("article");
+      if (article) keptArticles.set(activePassageId, article);
+    }
+    const keptArticleNodes = new Set(keptArticles.values());
     const active = document.hasFocus() ? document.activeElement : null;
     const scroll = { x: window.scrollX, y: window.scrollY };
     const lessonScroller = document.scrollingElement;
@@ -496,9 +538,10 @@ export function mountModules(
     for (const module of visible) {
       const reading = module.type === "text" || module.type === "visualizer";
       if (!reading) questionNumber++;
-      if (retained?.querySelector("[data-module-id]")?.getAttribute("data-module-id") === module.id) {
-        contents.append(document.createComment("Retain the active passage"));
-        continue;
+      if (module.id === activePassageId) continue;
+      if (keptArticles.has(module.id)) {
+        const article = keptArticles.get(module.id)!;
+        if (module.type !== "visualizer" || !article.querySelector(".visualizer[data-standalone-document]")) continue;
       }
       const card = document.createElement("section");
       card.dataset.moduleId = module.id;
@@ -517,7 +560,6 @@ export function mountModules(
       header.append(mark);
       if (reading) header.append(heading);
       panel.append(header, card);
-      contents.append(panel);
       if (!reading) {
         const label = document.createElement("small");
         label.textContent = "Question " + questionNumber;
@@ -533,13 +575,14 @@ export function mountModules(
       const status = document.createElement("p");
       status.setAttribute("role", "status");
       if (reading) {
-        if (module.type === "visualizer") {
-          const diagram = visualizer(module.content, visualSteps.get(module.id) ?? 0, step => visualSteps.set(module.id, step));
+        if (module.type === "visualizer" && !keptArticles.has(module.id)) {
+          const diagram = visualizer(module.content, visualSteps.get(module.id) ?? 0, (step) => visualSteps.set(module.id, step));
+          if (diagram.dataset.standaloneDocument !== undefined) standaloneDiagramSource.set(diagram, module.content.html);
           if (diagram.childElementCount) {
             const control = document.createElement("button");
             control.type = "button";
-            control.dataset.diagram = module.id;
             control.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6m0-6-7 7M10 20H4v-6m0 6 7-7"/></svg>';
+            control.dataset.diagram = module.id;
             control.onclick = () => void toggleDiagram(module.id);
             diagram.prepend(control);
           }
@@ -803,17 +846,29 @@ export function mountModules(
         card.append(message);
       }
       citationPassage.after(citations(app, module.knowledgeSourceRefs, evidencePreviews.get(module.id), evidenceUrls.get(module.id)));
+      if (keptArticles.has(module.id)) {
+        const keptCard = keptArticles.get(module.id)!.querySelector<HTMLElement>("section[data-module-id]")!;
+        patchStandaloneModuleChrome(keptCard, card);
+      } else contents.append(panel);
     }
-    for (const child of Array.from(root.childNodes)) if (child !== retained && child !== lessonProgress) child.remove();
+    for (const child of Array.from(root.childNodes)) {
+      if (child === lessonProgress || keptArticleNodes.has(child as HTMLElement)) continue;
+      child.remove();
+    }
     if (lessonProgress.textContent !== progressText) lessonProgress.textContent = progressText;
-    if (retained) {
-      // Never detach the passage holding a selection or the open note composer.
-      let before = true;
-      for (const child of Array.from(contents.childNodes)) {
-        if (child.nodeType === Node.COMMENT_NODE) before = false;
-        else root.insertBefore(child, before ? retained : null);
+    if (!modules.length) root.append(contents);
+    let anchor: ChildNode | null = lessonProgress.nextSibling;
+    for (const module of visible) {
+      const kept = keptArticles.get(module.id);
+      if (kept) {
+        anchor = kept.nextSibling;
+        continue;
       }
-    } else root.append(contents);
+      const panel = contents.firstChild;
+      if (!panel) break;
+      root.insertBefore(panel, anchor);
+      anchor = panel.nextSibling;
+    }
     updateDiagramControls();
     focusTarget?.focus();
     if (!focusModuleId && active instanceof HTMLElement && active.isConnected) {

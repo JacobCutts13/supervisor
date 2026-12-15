@@ -35,9 +35,24 @@ function invalid(): never {
   );
 }
 
+export const diagramHeightSource = "__supervisorDiagramHeight__";
+export const diagramHeightMin = 48;
+export const diagramHeightMax = 8192;
+
+const limit = 32768;
+function withinLimit(html: string) {
+  return html.length <= limit && new TextEncoder().encode(html).length <= limit;
+}
+
+// One agent-authored document when html begins with <!doctype html>. Not parsed or rewritten.
+export function visualizerDocument(html: string): string | undefined {
+  if (!/^<!doctype\s+html>/i.test(html.trimStart())) return undefined;
+  if (!withinLimit(html)) throw Error("Visualizer HTML must fit within 32 KiB.");
+  return html;
+}
+
 export function visualizerSteps(html: string): string[] {
-  if (html.length > 32768 || new TextEncoder().encode(html).length > 32768)
-    invalid();
+  if (!withinLimit(html)) invalid();
   const parser = new SaxesParser();
   const stack: string[] = [];
   const steps: string[] = [];

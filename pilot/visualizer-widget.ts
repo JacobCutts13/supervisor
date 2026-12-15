@@ -1,6 +1,219 @@
-import { visualizerSteps } from "./visualizer.js";
+import {
+  diagramHeightMax,
+  diagramHeightMin,
+  diagramHeightSource,
+  visualizerDocument,
+  visualizerSteps,
+} from "./visualizer.js";
 
 const diagramFont = "16px system-ui";
+const documentCsp =
+  "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-src 'none'; base-uri 'none'; form-action 'none'";
+
+type StandaloneShell = { frame: HTMLIFrameElement; container: HTMLElement };
+
+const standaloneShells = new WeakMap<MessageEventSource, StandaloneShell>();
+let diagramHeightListener: ((event: MessageEvent) => void) | undefined;
+
+function standaloneByShell(source: MessageEventSource | null) {
+  if (!source) return undefined;
+  const cached = standaloneShells.get(source);
+  if (cached?.frame.isConnected) return cached;
+  for (const frame of document.querySelectorAll<HTMLIFrameElement>("iframe.standalone-document")) {
+    if (frame.contentWindow !== source) continue;
+    const container = frame.closest<HTMLElement>(".visualizer");
+    if (!container) continue;
+    const ctx = { frame, container };
+    standaloneShells.set(source, ctx);
+    return ctx;
+  }
+  return undefined;
+}
+
+function ensureDiagramHeightListener() {
+  if (diagramHeightListener) return;
+  diagramHeightListener = (event: MessageEvent) => {
+    const ctx = standaloneByShell(event.source);
+    if (!ctx) return;
+    const data = event.data;
+    if (!data || data.source !== diagramHeightSource || typeof data.height !== "number") return;
+    if (!Number.isFinite(data.height)) return;
+    const height = Math.min(diagramHeightMax, Math.max(diagramHeightMin, Math.ceil(data.height)));
+    ctx.frame.dataset.diagramContentHeight = String(height);
+    if (ctx.container.classList.contains("expanded")) return;
+    ctx.frame.style.height = `${height}px`;
+  };
+  window.addEventListener("message", diagramHeightListener);
+}
+
+function escapeSrcdoc(html: string) {
+  return html.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
+}
+
+function diagramHeightReporterScript() {
+  return `<script>
+(function () {
+  var marker = ${JSON.stringify(diagramHeightSource)};
+  var cap = ${diagramHeightMax};
+  var floor = ${diagramHeightMin};
+  var html = document.documentElement;
+  var body = document.body;
+  var posted = -1;
+  var timer = 0;
+  var expanded = false;
+
+  function bodyScrollHeight() {
+    if (!body) return 0;
+    var style = getComputedStyle(body);
+    return body.scrollHeight + parseFloat(style.marginTop) + parseFloat(style.marginBottom);
+  }
+
+  function measure() {
+    html.style.minHeight = "0";
+    html.style.height = "auto";
+    if (body) {
+      body.style.minHeight = "0";
+      body.style.height = "auto";
+    }
+    if (!body) return Math.ceil(html.scrollHeight);
+    var bodyHeight = bodyScrollHeight();
+    var docHeight = html.scrollHeight;
+    var viewHeight = window.innerHeight;
+    if (bodyHeight + 1 < docHeight && Math.abs(docHeight - viewHeight) <= 1) return Math.ceil(bodyHeight);
+    return Math.ceil(Math.max(docHeight, bodyHeight));
+  }
+
+  function applyOverflow(height) {
+    var scroll = expanded || height >= cap;
+    var mode = scroll ? "auto" : "hidden";
+    html.style.overflow = mode;
+    if (body) body.style.overflow = mode;
+  }
+
+  function publish(raw) {
+    var height = Math.min(cap, Math.max(floor, Math.ceil(raw)));
+    applyOverflow(height);
+    if (Math.abs(height - posted) < 1) return;
+    posted = height;
+    parent.postMessage({ source: marker, height: height }, "*");
+  }
+
+  function reportSoon() {
+    clearTimeout(timer);
+    timer = setTimeout(function () {
+      timer = 0;
+      publish(measure());
+    }, 0);
+  }
+
+  new ResizeObserver(reportSoon).observe(html);
+  if (body) new ResizeObserver(reportSoon).observe(body);
+  window.addEventListener("message", function (event) {
+    if (event.source !== parent || !event.data || event.data.source !== marker) return;
+    if ("expanded" in event.data) {
+      expanded = !!event.data.expanded;
+      applyOverflow(posted < 0 ? measure() : posted);
+      reportSoon();
+    }
+  });
+  window.addEventListener("load", reportSoon);
+  reportSoon();
+})();
+<\/script>`;
+}
+
+function diagramHeightShellScript() {
+  return `<script>
+(function () {
+  var marker = ${JSON.stringify(diagramHeightSource)};
+  var inner = document.querySelector("iframe");
+  if (!inner) return;
+  var contentHeight = ${diagramHeightMin};
+  var expanded = false;
+  var reported = -1;
+
+  function clamp(value) {
+    return Math.min(${diagramHeightMax}, Math.max(${diagramHeightMin}, Math.ceil(value)));
+  }
+
+  function notifyParent(height, force) {
+    if (!force && Math.abs(height - reported) < 1) return;
+    reported = height;
+    parent.postMessage({ source: marker, height: height }, "*");
+  }
+
+  function tellInnerFullscreen(on) {
+    inner.contentWindow?.postMessage({ source: marker, expanded: on }, "*");
+  }
+
+  function syncLayout(force) {
+    if (expanded) {
+      inner.style.height = "100%";
+      tellInnerFullscreen(true);
+      notifyParent(window.innerHeight, true);
+      return;
+    }
+    tellInnerFullscreen(false);
+    var height = clamp(contentHeight);
+    inner.style.height = height + "px";
+    notifyParent(height, force);
+  }
+
+  window.addEventListener("message", function (event) {
+    if (event.source === parent && event.data && event.data.source === marker && "expanded" in event.data) {
+      expanded = !!event.data.expanded;
+      syncLayout(true);
+      return;
+    }
+    if (event.source !== inner.contentWindow || !event.data || event.data.source !== marker) return;
+    if (typeof event.data.height !== "number" || !Number.isFinite(event.data.height)) return;
+    contentHeight = clamp(event.data.height);
+    syncLayout(false);
+  });
+
+  window.addEventListener("resize", function () {
+    reported = -1;
+    syncLayout(true);
+  });
+})();
+<\/script>`;
+}
+
+function injectHeightReporter(html: string) {
+  const reporter = diagramHeightReporterScript();
+  const lower = html.toLowerCase();
+  const end = lower.lastIndexOf("</body>");
+  if (end !== -1) return html.slice(0, end) + reporter + html.slice(end);
+  return html + reporter;
+}
+
+function trustedDocumentFrame(html: string) {
+  return (
+    `<!doctype html><meta charset=utf-8><meta http-equiv="Content-Security-Policy" content="${documentCsp}">` +
+    `<style>html,body{margin:0;padding:0}iframe{display:block;border:0;width:100%}</style>` +
+    `<iframe sandbox="allow-scripts" referrerpolicy="no-referrer" srcdoc="${escapeSrcdoc(injectHeightReporter(html))}" style="display:block;border:0;width:100%;height:${diagramHeightMin}px"></iframe>` +
+    diagramHeightShellScript()
+  );
+}
+
+export function notifyStandaloneDiagramExpanded(
+  frame: HTMLIFrameElement,
+  expanded: boolean,
+) {
+  const next = expanded ? "1" : "";
+  if (expanded) {
+    const measured = frame.dataset.diagramContentHeight ?? String(Math.round(frame.getBoundingClientRect().height));
+    if (measured) frame.dataset.diagramInlineHeight = measured;
+  }
+  if (frame.dataset.diagramExpanded === next) return;
+  frame.dataset.diagramExpanded = next;
+  frame.contentWindow?.postMessage({ source: diagramHeightSource, expanded }, "*");
+  if (expanded) frame.style.height = "";
+  else {
+    const inline = frame.dataset.diagramInlineHeight ?? frame.dataset.diagramContentHeight;
+    if (inline) frame.style.height = `${inline}px`;
+  }
+}
 
 // The scriptless frame has an opaque origin. Measure the validated step using
 // its own font in an isolated layout tree before passing it to the frame.
@@ -53,17 +266,40 @@ export function visualizer(
 ) {
   const container = document.createElement("div");
   container.className = "visualizer";
+  const frame = document.createElement("iframe");
+  frame.title = content.title;
+  frame.referrerPolicy = "no-referrer";
+  let standalone: string | undefined;
+  try {
+    standalone = visualizerDocument(content.html);
+  } catch {
+    standalone = undefined;
+  }
+  if (standalone) {
+    ensureDiagramHeightListener();
+    frame.setAttribute("sandbox", "allow-scripts");
+    frame.className = "standalone-document";
+    frame.scrolling = "no";
+    const registerShell = () => {
+      const shell = frame.contentWindow;
+      if (shell) standaloneShells.set(shell, { frame, container });
+      notifyStandaloneDiagramExpanded(frame, container.classList.contains("expanded"));
+    };
+    frame.addEventListener("load", registerShell, { once: true });
+    frame.srcdoc = trustedDocumentFrame(standalone);
+    if (frame.contentDocument?.readyState === "complete") registerShell();
+    container.dataset.standaloneDocument = "";
+    container.append(frame);
+    return container;
+  }
+  frame.tabIndex = -1;
   let steps: string[];
   try {
     steps = visualizerSteps(content.html);
   } catch {
     return container;
   }
-  const frame = document.createElement("iframe");
-  frame.title = content.title;
   frame.setAttribute("sandbox", "");
-  frame.referrerPolicy = "no-referrer";
-  frame.tabIndex = -1;
   const show = (index: number) => {
     frame.srcdoc =
       `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><style>:root{color-scheme:light dark}body{margin:0;font:${diagramFont}}svg{display:block;width:100%;height:100vh}svg:where(:not([fill])){fill:currentColor}.c-blue{fill:#377ec0}@media(prefers-reduced-motion:no-preference){svg{animation:appear .18s ease-out}@keyframes appear{from{opacity:.5}}}</style>` +
