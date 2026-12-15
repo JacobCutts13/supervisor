@@ -1,4 +1,4 @@
--- Apply before deploying create_feedback. No raw feedback is sent to GitHub.
+-- Apply before deploying submit_feedback. No raw feedback is sent to GitHub.
 create table if not exists feedback (
  id uuid primary key,
  user_id text not null,

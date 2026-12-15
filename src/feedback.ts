@@ -37,7 +37,7 @@ export async function createFeedback(userId: string, raw: unknown, store: Store)
 }
 
 export function registerFeedbackTool(server: McpServer, store: Store, userId: string) {
-  server.registerTool("create_feedback", {
+  server.registerTool("submit_feedback", {
     description: "Records explicit user feedback about Supervisor bugs, feature requests or friction for review. Exclude personal information, secrets, source content and transcripts. Returns a durable receipt; does not publish a GitHub issue.",
     inputSchema: feedbackInput,
     _meta: { ui: { visibility: ["model"] } },
