@@ -961,7 +961,6 @@ test("a completion adds one targeted question even when a resumed tutor phrases 
   const next = {sessionId, requestId: first.id, modules: [question("At release, what sideways speed does the spanner already have?")]};
   await assert.rejects(call("create_modules", next), /not completed/);
   await call("answer_question", {moduleId: first.id, attemptId: randomUUID(), answer: "Behind"});
-  await assert.rejects(call("create_modules", {...next, modules: [...next.modules, ...next.modules]}), /one module/);
   const saved = await call("create_modules", next);
   const replay = await (await connect())("create_modules", {...next, modules: [question("What could change its speed?")]});
   assert.deepEqual(replay.modules.map(m => m.id), saved.modules.map(m => m.id));
@@ -1050,6 +1049,67 @@ test("a completed section queues its next reading and checks in one replay-safe 
   const finished = await fresh("answer_question", { moduleId: quickQuestion.id, attemptId: randomUUID(),
     choiceIndices: [0], continue: true, widgetKey });
   assert.equal(finished.modules[0].attempts[0].correct, true);
+});
+
+test("grouped appends accept flexible concept shapes while preserving cap, completion, ownership and idempotency", async t => {
+  const widgetKey = "a".repeat(64);
+  const access = { validateRefs: async () => {}, evidenceUrl: () => null, noteWidgetKey: widgetKey };
+  const { connect } = await learner(t, access);
+  const call = await connect();
+  const knowledgeSourceRefs = [{ knowledgeSourceId: randomUUID() }];
+  const reading = rawText => ({ type: "text", content: { rawText }, knowledgeSourceRefs });
+  const diagram = title => ({ type: "visualizer", content: { title, description: "Diagram.", html: "<!doctype html><html lang='en'><body><p>Diagram</p></body></html>" }, knowledgeSourceRefs });
+  const choice = prompt => ({ type: "multipleChoice", content: { prompt, choices: ["A", "B"], correctIndices: [0], rationale: "A follows the rule." }, knowledgeSourceRefs });
+  const written = prompt => ({ type: "freeText", content: { prompt, criteria: "State the rule." }, knowledgeSourceRefs });
+
+  // Operational 12-module cap applies to initial creation.
+  await assert.rejects(call("create_modules", { modules: Array.from({ length: 13 }, (_, i) => reading(`Item ${i}`)) }));
+
+  const { sessionId, modules: [first] } = await call("create_modules", { modules: [written("Initial check?")] });
+  await call("answer_question", { moduleId: first.id, attemptId: randomUUID(), answer: "Initial answer.", continue: true, widgetKey });
+
+  // Operational 12-module cap applies to grouped appends.
+  await assert.rejects(call("create_modules", { sessionId, requestId: first.id, modules: Array.from({ length: 13 }, (_, i) => reading(`Extra ${i}`)) }));
+
+  // Two learning modules + two checks (4 modules) at completed tail.
+  const fourModuleSection = { sessionId, requestId: first.id, modules: [reading("Concept rule."), diagram("Concept flow"), choice("Recall the rule?"), written("Apply the rule.")] };
+  const afterFour = await call("create_modules", fourModuleSection);
+  assert.deepEqual(afterFour.modules.map(m => m.type), ["freeText", "text", "visualizer", "multipleChoice", "freeText"]);
+  assert.equal(afterFour.questionCount, 3);
+  // Completion-key replay is idempotent even when rephrased on resume.
+  const replayedFour = await (await connect())("create_modules", { ...fourModuleSection, modules: [reading("Rephrased."), choice("Rephrased?")] });
+  assert.deepEqual(replayedFour.modules.map(m => m.id), afterFour.modules.map(m => m.id));
+
+  // Incomplete predecessor rejects a grouped append for the new multi-check shape.
+  const [, textMod, visMod, choiceMod, writtenMod] = afterFour.modules;
+  await call("answer_question", { moduleId: textMod.id, attemptId: randomUUID(), continue: true, widgetKey });
+  await call("answer_question", { moduleId: writtenMod.id, attemptId: randomUUID(), answer: "Applied." });
+  const twoChecks = { sessionId, requestId: writtenMod.id, modules: [choice("Follow-up choice?"), written("Follow-up written.")] };
+  await assert.rejects(call("create_modules", twoChecks), /previous modules/);
+
+  // Complete remaining predecessors, then append two checks without a leading teaching module.
+  await call("answer_question", { moduleId: visMod.id, attemptId: randomUUID(), continue: true, widgetKey });
+  await call("answer_question", { moduleId: choiceMod.id, attemptId: randomUUID(), choiceIndices: [0], continue: true, widgetKey });
+  const afterChecks = await call("create_modules", twoChecks);
+  assert.deepEqual(afterChecks.modules.slice(5).map(m => m.type), ["multipleChoice", "freeText"]);
+  assert.equal(afterChecks.questionCount, 5);
+
+  // Two written checks appended together at completed tail.
+  const [nextChoice, nextWritten] = afterChecks.modules.slice(5);
+  await call("answer_question", { moduleId: nextChoice.id, attemptId: randomUUID(), choiceIndices: [0], continue: true, widgetKey });
+  await call("answer_question", { moduleId: nextWritten.id, attemptId: randomUUID(), answer: "Follow-up.", continue: true, widgetKey });
+  const twoWritten = { sessionId, requestId: nextWritten.id, modules: [written("Probe one?"), written("Probe two?")] };
+  const afterWritten = await call("create_modules", twoWritten);
+  assert.deepEqual(afterWritten.modules.slice(7).map(m => m.type), ["freeText", "freeText"]);
+
+  // Fresh non-completion requestId rejects different modules on reuse.
+  const freshId = randomUUID();
+  await call("create_modules", { sessionId, requestId: freshId, modules: [reading("Added note.")] });
+  await assert.rejects(call("create_modules", { sessionId, requestId: freshId, modules: [reading("Different note.")] }), /Request ID already used/);
+
+  // Another learner cannot append to this session.
+  const other = await (await learner(t, access)).connect();
+  await assert.rejects(other("create_modules", { sessionId, requestId: randomUUID(), modules: [reading("Unauthorized.")] }), /Session unavailable/);
 });
 
 test("session append retries, early learner events, reconnect and stale replies", { skip: !process.env.SUPERVISOR_SEARCH_TEST_URL }, async t => {

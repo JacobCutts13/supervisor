@@ -33,6 +33,14 @@ const lock = {
 };
 const questionTypes = new Set(["freeText", "multipleChoice"]);
 const teachingTypes = new Set(["text", "visualizer"]);
+const teachingCount = types => {
+  let count = 0;
+  while (count < types.length && teachingTypes.has(types[count])) count++;
+  return count;
+};
+const validCheckOrder = checks => checks.length >= 1 && checks.length <= 2 &&
+  checks.every(type => questionTypes.has(type)) &&
+  !(checks.length === 2 && checks[0] === "freeText" && checks[1] === "multipleChoice");
 const openingRequest = "Teach me this source section by section in Supervisor";
 const openingCheck = {
   prompt: "A beam with 3 eV per photon shines first on metal A, whose work function is 2.5 eV, then on metal B, whose work function is 3.5 eV. For which metal, if either, will electrons be emitted? Explain both comparisons.",
@@ -290,11 +298,17 @@ async function run(runtime, fixture, widget) {
       messages.push({ role: "user", content: "Supervisor delivered this poll_session_events result: " + JSON.stringify(page) });
       await turn();
     }
+    function savedChoiceIndices(module) {
+      if (module.content?.correctIndices?.length) return module.content.correctIndices;
+      const stored = saved.modules?.batches.flatMap(batch => batch.modules).find(item => item.id === module.id);
+      assert.ok(stored?.content?.correctIndices?.length, "Missing saved correctIndices for multipleChoice module");
+      return stored.content.correctIndices;
+    }
     async function advance(module, answer) {
       const attemptId = randomUUID();
       await call("answer_question", { moduleId: module.id, attemptId, widgetKey: access.noteWidgetKey,
         ...(module.type === "freeText" ? { answer } :
-          module.type === "multipleChoice" ? { choiceIndices: [0], continue: true } : { continue: true }) });
+          module.type === "multipleChoice" ? { choiceIndices: savedChoiceIndices(module), continue: true } : { continue: true }) });
     }
     if (fixture.outcome || fixture.stop) {
       const seeded = (await call("create_modules", { modules: [
@@ -321,15 +335,16 @@ async function run(runtime, fixture, widget) {
       assert.deepEqual((await get()).modules, opening.modules);
     }
     if (fixture.choiceOnly) {
-      assert.ok(teachingTypes.has(row.opening[0]), "Expected teaching first");
-      assert.deepEqual(row.opening.slice(1), ["multipleChoice"], "Expected one quick choice check");
-      await advance(opening.modules[0]);
-      await wake();
-      await advance(opening.modules[1]);
-      await wake();
+      const teach = teachingCount(row.opening);
+      assert.ok(teach >= 1 && teach <= 2, "Expected 1–2 teaching cards first");
+      assert.deepEqual(row.opening.slice(teach), ["multipleChoice"], "Expected one quick choice check");
+      for (const module of opening.modules) {
+        await advance(module);
+        await wake();
+      }
       const completed = await get();
-      assert.equal(completed.modules.length, 2, "The one-question limit should hold after completion");
-      assert.equal(completed.modules[1].attempts.length, 1, "Expected the choice attempt to be saved");
+      assert.equal(completed.modules.length, opening.modules.length, "The one-question limit should hold after completion");
+      assert.equal(completed.modules.at(-1).attempts.length, 1, "Expected the choice attempt to be saved");
     }
     const feedback = [];
     let workedExample;
@@ -380,8 +395,10 @@ async function run(runtime, fixture, widget) {
       const appended = after.modules.slice(first).map(module => module.type);
       if (!index && fixture.outcome) {
         if (fixture.next === "section") {
-          assert.ok(teachingTypes.has(appended[0]) && appended.length >= 2 && appended.slice(1).every(type => questionTypes.has(type)),
-            "Expected the next section and checks queued together");
+          const teach = teachingCount(appended);
+          const checks = appended.slice(teach);
+          assert.ok(teach >= 1 && teach <= 2 && validCheckOrder(checks),
+            "Expected the next section with 1–2 teaching cards and 1–2 ordered checks (multipleChoice before freeText when both)");
         } else {
           assert.deepEqual(appended, ["freeText"], "Expected one immediate written probe");
           await checkQuestion("probe", after.modules[first].content.prompt, { feedback });
@@ -392,16 +409,22 @@ async function run(runtime, fixture, widget) {
         assert.equal(marked.assessment.outcome, "correct", "The authored application answer should receive a correct mark");
       if (fixture.worked && index === 1) {
         const worked = after.modules.slice(first);
-        assert.equal(worked[0]?.type, "text", "Expected a saved worked example after the repeated miss");
+        const teach = teachingCount(worked.map(module => module.type));
+        const rest = worked.slice(teach);
+        assert.ok(teach >= 1 && teach <= 2, "Expected 1–2 saved worked-example teaching cards after the repeated miss");
         const rendered = await call("show_session", { sessionId });
-        workedExample = rendered._meta.rawText[worked[0].id];
-        assert.ok(workedExample, "The worked example must be visible to the learner");
-        assert.ok(worked.length === 1 || (worked.length === 2 && worked[1].type === "freeText"),
+        const teachingCards = worked.slice(0, teach).map(module =>
+          module.type === "text" ? rendered._meta.rawText[module.id] : { type: module.type, ...module.content });
+        assert.ok(teachingCards.every(Boolean), "The worked example must be visible to the learner");
+        workedExample = teachingCards.length === 1 ? teachingCards[0] : teachingCards;
+        assert.ok(rest.length === 0 || (rest.length === 1 && rest[0].type === "freeText"),
           "Expected a worked example followed by at most one remaining transfer question");
-        if (worked.length === 1) {
-          await advance(worked[0]);
-          await wake();
-          const transfer = (await get()).modules.slice(first + 1);
+        if (rest.length === 0) {
+          for (const module of worked.slice(0, teach)) {
+            await advance(module);
+            await wake();
+          }
+          const transfer = (await get()).modules.slice(first + teach);
           assert.deepEqual(transfer.map(module => module.type), ["freeText"],
             "Expected one transfer question after the worked example");
         }
@@ -418,12 +441,20 @@ async function run(runtime, fixture, widget) {
       assert.deepEqual((await get()).modules, before.modules, "Resume added or changed saved work");
     }
     if (!fixture.outcome && !fixture.stop && !fixture.choiceOnly) {
-      assert.ok(teachingTypes.has(row.opening[0]), "Expected teaching first");
-      assert.ok(row.opening.slice(1).every(type => questionTypes.has(type)) && row.opening.at(-1) === "freeText",
-        "Expected queued checks ending with reasoning");
-      if (fixture.name === "opening") assert.deepEqual(row.opening, ["visualizer", "multipleChoice", "freeText"],
-        "Expected a useful diagram and two varied checks");
-      if (fixture.answers) assert.equal(row.opening.length, fixture.budget + 1);
+      const teach = teachingCount(row.opening);
+      const openingChecks = row.opening.slice(teach);
+      assert.ok(teach >= 1 && teach <= 2, "Expected 1–2 teaching cards first");
+      assert.ok(validCheckOrder(openingChecks) && openingChecks.length <= Math.min(2, fixture.budget),
+        "Expected 1–2 ordered initial checks within the question budget (multipleChoice before freeText when both)");
+      const finalQuestions = (await get()).modules.map(module => module.type).filter(type => questionTypes.has(type));
+      assert.ok(finalQuestions.includes("freeText"), "Expected a written reasoning check");
+      if (fixture.name === "opening") {
+        assert.equal(row.opening[0], "visualizer", "Expected the opening section to start with a useful diagram");
+        assert.deepEqual(finalQuestions, ["multipleChoice", "freeText"],
+          "Expected exactly a multipleChoice check followed by a freeText reasoning check");
+      }
+      if (fixture.answers) assert.ok(finalQuestions.length >= 1 && finalQuestions.length <= fixture.budget,
+        "Expected saved questions within the question budget");
     }
   } catch (error) {
     row.outcomeFailures.push(error.message);

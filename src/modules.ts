@@ -354,7 +354,7 @@ export function registerModuleTools(
         destructiveHint: true,
       },
       description:
-        "Saves and displays 1–12 text, visualizer, multipleChoice or freeText modules in the supplied order. Use text for material to read and annotate. Supply rawText for inline prose or knowledgeSourceId for a whole saved source. When asked to open a chapter, supply its inclusive physical PDF anchor in content. When asked to teach, read the chapter and create the requested teaching activity. Other module types require source references. Put scenario context and the actual question in separate prompt paragraphs. Do not embed diagnostic counters or progress labels in the prompt; the widget shows progress. For a written probe, append only one freeText draft with content.prompt, content.criteria and knowledgeSourceRefs. At a later study boundary, queue one text or visualizer followed by one or two checks. Use multipleChoice for simpler checks. Use freeText for harder reasoning, after the multipleChoice check when both are used. Use the sessionId and completed moduleId as requestId. A grouped section requires the last module and its predecessors to be complete. For a separate learner-requested addition use the existing sessionId and a fresh requestId. Reuse the same arguments on retry. After success quietly poll_session_events. Omit skill tables, lesson recaps and repeated questions unless the user asks for them. If the call fails or Supervisor is unreachable, briefly report that creation is unconfirmed.",
+        "Saves and displays 1–12 text, visualizer, multipleChoice or freeText modules in the supplied order. Use text for material to read and annotate. Supply rawText for inline prose or knowledgeSourceId for a whole saved source. When asked to open a chapter, supply its inclusive physical PDF anchor in content. When asked to teach, read the chapter and create the requested teaching activity. Other module types require source references. Put scenario context and the actual question in separate prompt paragraphs. Do not embed diagnostic counters or progress labels in the prompt; the widget shows progress. Per concept, start with a visualizer for demonstrable processes, thresholds or comparisons (optionally adding concise text for prerequisites, or using text for definitions) and queue only the first 1–2 checks, preferring one when dependent, with multipleChoice before freeText when both are queued. In teaching mode (outside explicit cold quizzes), verify every question is answerable from learner-visible prior teaching without outside knowledge. At a follow-up boundary, use the sessionId and completed moduleId as requestId to append a narrow probe, reteach, worked example plus transfer, or next section; a multi-module append requires the last module and its predecessors to be complete. For a separate learner-requested addition use the existing sessionId and a fresh requestId. Reuse the same arguments on retry. After success quietly poll_session_events. Omit skill tables, lesson recaps and repeated questions unless the user asks for them. If the call fails or Supervisor is unreachable, briefly report that creation is unconfirmed.",
       inputSchema: { sessionId: z.uuid().optional(), requestId: z.uuid().optional(), independent: z.boolean().optional(), modules: z.array(draft).min(1).max(12) },
       _meta: meta,
     },
@@ -371,12 +371,6 @@ export function registerModuleTools(
         const completed = target?.modules.find(module => module.id === requestId);
         if (target && completed) {
           const grouped = modules.length > 1;
-          if (grouped && !(
-            modules.length <= 3 &&
-            (modules[0].type === "text" || modules[0].type === "visualizer") &&
-            (modules.at(-1)?.type === "freeText" || modules.at(-1)?.type === "multipleChoice") &&
-            (modules.length === 2 || modules[1].type === "multipleChoice")
-          )) throw Error("Append one module or one teaching module followed by one or two checks, with multipleChoice first if there are two.");
           if (existing) return { existing, target };
           if (grouped) {
             if (completed !== target.modules.at(-1)) throw Error("Queue a section after the last module.");
