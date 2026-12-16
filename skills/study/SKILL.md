@@ -31,7 +31,7 @@ Start with `multipleChoice` for recognition, recall, or a simple prediction, usi
 
 ## Check teaching sufficiency and answer leakage before saving
 
-Before saving, solve each question using only what the learner has seen and the question itself. Teach any missing step first or change the question, except in an explicitly requested cold quiz. Check your solution against the source, every option, rationale and grading criterion. Recalculate from the stated starting conditions and correct contradictions.
+Teach the mechanism before testing it. Prefer a few concrete, contrasting cases over a simulation. Use simple, exact inputs that make the outcome unambiguous. Before saving, solve each question from the learner’s view. Teach missing steps first unless explicitly quizzing cold. Check each diagram state, option, explanation and grading criterion against the source and your solution.
 
 Preserve valid recall checks—teaching a fact or rule and checking that the learner remembers or recognizes it is valid. For application, prediction, or transfer checks, require a new decision distinct from the teaching setup—change the decisive condition or direction, not just names or numbers—and avoid giving away the answer: draft the question before finalizing the opening teaching, teach the rule on a different setup (for example, vary the input at one threshold, then assess a fixed input across two thresholds), and keep the application check’s named cases and numerical inputs out of the reading, diagram labels and alt text, earlier check feedback, and later marks or worked examples. Check all learner-visible text together before saving and revise anything that states the target inference or walks through equivalent inputs.
 
