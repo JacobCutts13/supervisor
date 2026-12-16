@@ -38,6 +38,9 @@ const teachingCount = types => {
   while (count < types.length && teachingTypes.has(types[count])) count++;
   return count;
 };
+const validCheckOrder = checks => checks.length >= 1 && checks.length <= 2 &&
+  checks.every(type => questionTypes.has(type)) &&
+  !(checks.length === 2 && checks[0] === "freeText" && checks[1] === "multipleChoice");
 const openingRequest = "Teach me this source section by section in Supervisor";
 const openingCheck = {
   prompt: "A beam with 3 eV per photon shines first on metal A, whose work function is 2.5 eV, then on metal B, whose work function is 3.5 eV. For which metal, if either, will electrons be emitted? Explain both comparisons.",
@@ -295,11 +298,17 @@ async function run(runtime, fixture, widget) {
       messages.push({ role: "user", content: "Supervisor delivered this poll_session_events result: " + JSON.stringify(page) });
       await turn();
     }
+    function savedChoiceIndices(module) {
+      if (module.content?.correctIndices?.length) return module.content.correctIndices;
+      const stored = saved.modules?.batches.flatMap(batch => batch.modules).find(item => item.id === module.id);
+      assert.ok(stored?.content?.correctIndices?.length, "Missing saved correctIndices for multipleChoice module");
+      return stored.content.correctIndices;
+    }
     async function advance(module, answer) {
       const attemptId = randomUUID();
       await call("answer_question", { moduleId: module.id, attemptId, widgetKey: access.noteWidgetKey,
         ...(module.type === "freeText" ? { answer } :
-          module.type === "multipleChoice" ? { choiceIndices: [0], continue: true } : { continue: true }) });
+          module.type === "multipleChoice" ? { choiceIndices: savedChoiceIndices(module), continue: true } : { continue: true }) });
     }
     if (fixture.outcome || fixture.stop) {
       const seeded = (await call("create_modules", { modules: [
@@ -388,11 +397,10 @@ async function run(runtime, fixture, widget) {
         if (fixture.next === "section") {
           const teach = teachingCount(appended);
           const checks = appended.slice(teach);
-          assert.ok(teach >= 1 && teach <= 2 && checks.length >= 1 && checks.length <= 2 && checks.every(type => questionTypes.has(type)),
-            "Expected the next section with 1–2 teaching cards and 1–2 checks");
+          assert.ok(teach >= 1 && teach <= 2 && validCheckOrder(checks),
+            "Expected the next section with 1–2 teaching cards and 1–2 ordered checks (multipleChoice before freeText when both)");
         } else {
-          assert.ok(appended.length === 1 && (fixture.worked ? appended[0] === "freeText" : questionTypes.has(appended[0])),
-            "Expected one immediate probe");
+          assert.deepEqual(appended, ["freeText"], "Expected one immediate written probe");
           await checkQuestion("probe", after.modules[first].content.prompt, { feedback });
         }
         assert.equal(marked.assessment.outcome, fixture.outcome);
@@ -436,15 +444,14 @@ async function run(runtime, fixture, widget) {
       const teach = teachingCount(row.opening);
       const openingChecks = row.opening.slice(teach);
       assert.ok(teach >= 1 && teach <= 2, "Expected 1–2 teaching cards first");
-      assert.ok(openingChecks.length >= 1 && openingChecks.length <= Math.min(2, fixture.budget) &&
-        openingChecks.every(type => questionTypes.has(type)),
-        "Expected 1–2 initial checks within the question budget");
+      assert.ok(validCheckOrder(openingChecks) && openingChecks.length <= Math.min(2, fixture.budget),
+        "Expected 1–2 ordered initial checks within the question budget (multipleChoice before freeText when both)");
       const finalQuestions = (await get()).modules.map(module => module.type).filter(type => questionTypes.has(type));
       assert.ok(finalQuestions.includes("freeText"), "Expected a written reasoning check");
       if (fixture.name === "opening") {
-        assert.ok(row.opening.slice(0, teach).includes("visualizer"), "Expected a useful diagram in the opening teaching");
-        assert.ok(finalQuestions.length <= fixture.budget && finalQuestions.at(-1) === "freeText",
-          "Expected checks within budget ending with written reasoning");
+        assert.equal(row.opening[0], "visualizer", "Expected the opening section to start with a useful diagram");
+        assert.deepEqual(finalQuestions, ["multipleChoice", "freeText"],
+          "Expected exactly a multipleChoice check followed by a freeText reasoning check");
       }
       if (fixture.answers) assert.ok(finalQuestions.length >= 1 && finalQuestions.length <= fixture.budget,
         "Expected saved questions within the question budget");
