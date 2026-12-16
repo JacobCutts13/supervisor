@@ -30,8 +30,9 @@ test("HTTP and Desktop relay clients receive the same tutoring policy", async t 
   await direct.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${http.address().port}/mcp`)));
   t.after(() => direct.close());
   const instructions = direct.getInstructions();
-  assert.match(instructions, /queue one concise source-grounded reading or useful diagram/);
-  assert.match(instructions, /worked example and a written transfer question whose conclusion differs/);
+  assert.match(instructions, /plan 1–2 informative source-grounded learning modules/);
+  assert.match(instructions, /verify learner-visible prior teaching suffices without outside knowledge/);
+  assert.match(instructions, /worked example plus transfer check \(whose conclusion differs/);
   const poll = (await direct.listTools()).tools.find(tool => tool.name === "poll_session_events");
   assert.ok(poll);
   assert.ok(instructions.includes(poll.description));
