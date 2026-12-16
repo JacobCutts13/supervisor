@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Running tasks after rack B fails</title>
+<style>
+:root{color-scheme:light dark;--line:#82909d66;--ok:light-dark(#076249,#7be6bd);--bad:light-dark(#a32e19,#ffab97)}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.25 system-ui,sans-serif;color:CanvasText;background:Canvas}
+fieldset{border:0;padding:8px;margin:0;min-width:0}
+legend,input{position:absolute;clip-path:inset(50%);width:1px;height:1px}
+nav{display:flex;border:1px solid var(--line);border-radius:8px;padding:2px}
+label{flex:1;cursor:pointer;text-align:center;padding:5px 0;border-radius:5px;font-weight:600}
+#before:checked~nav [for=before],#after:checked~nav [for=after]{background:CanvasText;color:Canvas}
+#before:focus-visible~nav [for=before],#after:focus-visible~nav [for=after]{outline:2px solid Highlight;outline-offset:2px}
+main{display:flex;gap:6px;margin:8px 0}
+section{flex:1;border:1px solid var(--line);border-radius:8px;padding:5px;text-align:center;font-weight:600}
+span{display:block;font-size:13px;font-weight:500;margin-top:4px;border-radius:4px;padding:3px 0;color:var(--ok);background:color-mix(in srgb,currentColor 10%,transparent)}
+span::before{content:"● ";font-size:11px}
+#after:checked~main .b{border:1px dashed var(--bad);color:var(--bad)}
+#after:checked~main .b span{color:var(--bad);text-decoration:line-through}
+#after:checked~main .b span::before{content:"✕ "}
+p{margin:0;text-align:center;font-size:13px}
+#before:checked~div .lost,#after:checked~div .running{display:none}
+</style>
+<fieldset>
+<legend>Rack B failure, before rescheduling</legend>
+<input type="radio" name="state" id="before" checked>
+<input type="radio" name="state" id="after">
+<nav aria-label="Compare states"><label for="before">Before</label><label for="after">After B fails</label></nav>
+<main>
+<section>Rack A<span>Task 1</span><span>Task 2</span></section>
+<section class="b">Rack B<span>Task 3</span><span>Task 4</span></section>
+<section>Rack C<span>Task 5</span><span>Task 6</span></section>
+</main>
+<div aria-live="polite">
+<p class="running"><strong>6 of 6 running</strong> · Two tasks per rack</p>
+<p class="lost"><strong>4 of 6 running</strong> · Tasks 3 and 4 stopped<br>Before rescheduling</p>
+</div>
+</fieldset>
+</html>

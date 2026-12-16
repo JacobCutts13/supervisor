@@ -1,0 +1,15 @@
+<style>
+    :root{color-scheme:light dark}
+    body{margin:4px;font:15px system-ui;display:grid;align-content:center;min-height:calc(100vh - 8px)}
+    strong,small{display:block}strong{font-size:clamp(19px,4vw,26px)}small{font-size:14px}
+    div{display:grid;grid-template-columns:112px 1fr;align-items:center;margin:6px 0}
+    i,b{display:block;height:14px;border-radius:4px}i{background:light-dark(#e1e8ea,#394144)}
+    b{background:light-dark(#006d69,#61dfca)}
+    label{justify-self:start;background:light-dark(#daf2ed,#214b43);padding:5px 10px;border-radius:6px;cursor:pointer}
+    section:last-of-type,body:has(:checked) section:first-of-type{display:none}
+    body:has(:checked) section:last-of-type{display:block}
+  </style><section><strong>p50 50 ms · p99 200 ms</strong><small>Latency · count out of 100</small>
+    <div><span>50 ms · 90</span><i><b style="width:90%"></b></i></div><div><span>200 ms · 10</span><i><b style="width:10%"></b></i></div><div><span>900 ms · 0</span><i><b style="width:0%"></b></i></div>
+  </section><section><strong>p50 50 ms · p99 900 ms</strong><small>Latency · count out of 100</small>
+    <div><span>50 ms · 90</span><i><b style="width:90%"></b></i></div><div><span>200 ms · 8</span><i><b style="width:8%"></b></i></div><div><span>900 ms · 2</span><i><b style="width:2%"></b></i></div>
+  </section><label><input type="checkbox"> Slow two requests</label>

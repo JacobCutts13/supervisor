@@ -1,0 +1,21 @@
+<figure><svg viewBox="0 0 320 160">
+    <text x="6" y="26" font-size="21">p50 50 ms · p99 200 ms</text>
+    <text x="6" y="52">Latency · count out of 100</text>
+    <text x="6" y="82">50 ms · 90</text>
+      <rect x="128" y="68" width="184" height="16" fill="#d4dee5"/>
+      <rect x="128" y="68" width="165.6" height="16" fill="#00659b"/><text x="6" y="114">200 ms · 10</text>
+      <rect x="128" y="100" width="184" height="16" fill="#d4dee5"/>
+      <rect x="128" y="100" width="18.4" height="16" fill="#00659b"/><text x="6" y="146">900 ms · 0</text>
+      <rect x="128" y="132" width="184" height="16" fill="#d4dee5"/>
+      <rect x="128" y="132" width="0" height="16" fill="#00659b"/>
+  </svg><svg viewBox="0 0 320 160">
+    <text x="6" y="26" font-size="21">p50 50 ms · p99 900 ms</text>
+    <text x="6" y="52">Latency · count out of 100</text>
+    <text x="6" y="82">50 ms · 90</text>
+      <rect x="128" y="68" width="184" height="16" fill="#d4dee5"/>
+      <rect x="128" y="68" width="165.6" height="16" fill="#00659b"/><text x="6" y="114">200 ms · 8</text>
+      <rect x="128" y="100" width="184" height="16" fill="#d4dee5"/>
+      <rect x="128" y="100" width="14.72" height="16" fill="#00659b"/><text x="6" y="146">900 ms · 2</text>
+      <rect x="128" y="132" width="184" height="16" fill="#d4dee5"/>
+      <rect x="128" y="132" width="3.68" height="16" fill="#00659b"/>
+  </svg></figure>
