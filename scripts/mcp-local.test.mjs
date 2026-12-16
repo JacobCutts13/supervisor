@@ -1080,14 +1080,16 @@ test("grouped appends accept flexible concept shapes while preserving cap, compl
   const replayedFour = await (await connect())("create_modules", { ...fourModuleSection, modules: [reading("Rephrased."), choice("Rephrased?")] });
   assert.deepEqual(replayedFour.modules.map(m => m.id), afterFour.modules.map(m => m.id));
 
-  // Complete predecessors, then append two checks without a leading teaching module.
+  // Incomplete predecessor rejects a grouped append for the new multi-check shape.
   const [, textMod, visMod, choiceMod, writtenMod] = afterFour.modules;
   await call("answer_question", { moduleId: textMod.id, attemptId: randomUUID(), continue: true, widgetKey });
+  await call("answer_question", { moduleId: writtenMod.id, attemptId: randomUUID(), answer: "Applied." });
+  const twoChecks = { sessionId, requestId: writtenMod.id, modules: [choice("Follow-up choice?"), written("Follow-up written.")] };
+  await assert.rejects(call("create_modules", twoChecks), /previous modules/);
+
+  // Complete remaining predecessors, then append two checks without a leading teaching module.
   await call("answer_question", { moduleId: visMod.id, attemptId: randomUUID(), continue: true, widgetKey });
   await call("answer_question", { moduleId: choiceMod.id, attemptId: randomUUID(), choiceIndices: [0], continue: true, widgetKey });
-  await call("answer_question", { moduleId: writtenMod.id, attemptId: randomUUID(), answer: "Applied.", continue: true, widgetKey });
-
-  const twoChecks = { sessionId, requestId: writtenMod.id, modules: [choice("Follow-up choice?"), written("Follow-up written.")] };
   const afterChecks = await call("create_modules", twoChecks);
   assert.deepEqual(afterChecks.modules.slice(5).map(m => m.type), ["multipleChoice", "freeText"]);
   assert.equal(afterChecks.questionCount, 5);
