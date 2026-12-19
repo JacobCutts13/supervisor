@@ -2,15 +2,15 @@ html[data-theme="dark"] { color-scheme: dark; }
 html[data-theme="light"] { color-scheme: light; }
 body:has(main[data-modules]) {
   margin: 0;
-  background: var(--color-background-secondary, light-dark(#f9f9fc, #121113));
-  color: var(--color-text-primary, light-dark(#1f1f28, #eeeef0));
+  background: var(--color-background-secondary, light-dark(#f5f5f5, #050505));
+  color: var(--color-text-primary, light-dark(#050505, #ffffff));
   font: 400 14px/20px var(--font-sans, Inter), system-ui, sans-serif;
   font-feature-settings: "calt", "liga", "ss01", "ss03";
 }
 main[data-modules] {
-  --surface: var(--color-background-primary, light-dark(#fff, #1a191b));
-  --line: var(--color-border-primary, light-dark(#e7e7ef, #2b292d));
-  --accent: var(--color-text-info, light-dark(#525cdb, #a0a7ff));
+  --surface: var(--color-background-primary, light-dark(#ffffff, #121212));
+  --line: var(--color-border-primary, light-dark(#e0e0e0, #2a2a2a));
+  --accent: var(--color-text-info, light-dark(#1e54c8, #548cff));
   max-width: 48rem;
   padding: 12px;
   overflow-wrap: anywhere;
@@ -41,7 +41,7 @@ main[data-modules] input {
   margin: 0;
   width: 16px;
   height: 16px;
-  border: 1px solid light-dark(#e0e0e9, #323035);
+  border: 1px solid light-dark(#737373, #737373);
   border-radius: 50%;
   background: var(--surface);
 }
@@ -55,33 +55,35 @@ main[data-modules] .visualizer input[type="range"] {
   height: 28px;
   border: 0;
   background: transparent;
-  accent-color: var(--accent);
+  accent-color: var(--solid);
 }
 main[data-modules] input:checked {
-  border: 5px solid light-dark(#1f1f28, #eeeef0);
+  border: 5px solid var(--solid);
 }
 main[data-modules] fieldset:enabled > :is([role="button"], [role="checkbox"]) { cursor: pointer; }
 main[data-modules] fieldset:enabled > :is([role="button"], [role="checkbox"]):hover {
-  border-color: light-dark(#d3ddff, #2c327e);
-  background: light-dark(#f7f9ff, #0e111f);
+  border-color: light-dark(#b3ccff, #2c4a80);
+  background: light-dark(#f5f8ff, #0e1420);
 }
 main[data-modules] fieldset:enabled > :is([role="button"], [role="checkbox"]):has(:checked) {
-  border-color: #5c67f4;
-  background: light-dark(#eef2ff, #1c214e);
+  border-color: #548cff;
+  background: light-dark(#eef4ff, #141d2e);
   box-shadow: inset 0 0 0 1px var(--surface);
 }
 main[data-modules] fieldset > :is([role="button"], [role="checkbox"]):has(:focus-visible) {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus);
   border-color: var(--line);
 }
-main[data-modules] input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-main[data-modules] :is(button:focus-visible, [tabindex]:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+main[data-modules] input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+main[data-modules] :is(button:focus-visible, [tabindex]:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
 @media (forced-colors: active) {
   main[data-modules] input { appearance: auto; }
 }
-main[data-modules] .correct { background: var(--color-background-success, light-dark(#f0faf3, #1e3529)); border-color: var(--color-border-success, light-dark(#79b88c, #527b60)); }
-main[data-modules] .incorrect { background: var(--color-background-danger, light-dark(#fff4f4, #3d282c)); border-color: var(--color-border-danger, light-dark(#d69b9b, #94666c)); }
-main[data-modules] p:is(.correct,.incorrect) { border-radius: 8px; padding: 12px; }
+main[data-modules] .correct { background: var(--color-background-success); border-color: var(--color-border-success); }
+main[data-modules] .incorrect { background: var(--color-background-danger); border-color: var(--color-border-danger); border-style: dashed; }
+main[data-modules] p:is(.correct,.incorrect) { border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+main[data-modules] p.correct { border-color: var(--color-border-success); }
+main[data-modules] p.incorrect { border-color: var(--color-border-danger); border-style: dashed; }
 main[data-modules] p:empty { display: none; }
 main[data-modules] .lesson-progress { margin: 0 0 8px; color: var(--muted); font-size: .875em; }
 main[data-modules] article {
@@ -101,8 +103,8 @@ main[data-modules] header {
   font-weight: 550;
 }
 main[data-modules] header b {
-  background: light-dark(#1f1f28, #eeeef0);
-  color: var(--surface);
+  background: light-dark(#050505, #ffffff);
+  color: light-dark(#ffffff, #050505);
   border-radius: 4px;
   width: 18px;
   text-align: center;
@@ -123,16 +125,16 @@ main[data-modules] footer {
   padding: 12px 16px;
   border-top: 1px solid var(--line);
   border-radius: 0 0 10px 10px;
-  background: light-dark(#f9f9fb, #201f22);
+  background: var(--fill);
 }
 main[data-modules] footer button { margin: 0; }
-main[data-modules] header small { color: light-dark(#585866, #bab8c2); font-weight: 400; }
+main[data-modules] header small { color: var(--muted); font-weight: 400; }
 main[data-modules] fieldset > :is([role="button"], [role="checkbox"]) small { flex: none; padding: 1px 6px; border-radius: 4px; font-weight: 550; }
-main[data-modules] fieldset > :is([role="button"], [role="checkbox"]).correct small { background: light-dark(#d9f3e1, #264b33); }
-main[data-modules] fieldset > :is([role="button"], [role="checkbox"]).incorrect small { background: light-dark(#fbe1e1, #56363a); }
+main[data-modules] fieldset > :is([role="button"], [role="checkbox"]).correct small { background: light-dark(#050505, #ffffff); color: light-dark(#ffffff, #050505); }
+main[data-modules] fieldset > :is([role="button"], [role="checkbox"]).incorrect small { background: light-dark(#e5e5e5, #2b2b2b); color: light-dark(#050505, #ffffff); }
 
-.note-highlight { color: inherit; background: color-mix(in srgb, currentColor 9%, transparent); border-bottom: 1px dotted currentColor; cursor: pointer; position: relative; }
-.note-highlight.unread::after { content: ""; position: absolute; top: -4px; left: -7px; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.note-highlight { color: inherit; background: color-mix(in srgb, #548cff 12%, transparent); border-bottom: 1px dotted var(--focus); cursor: pointer; position: relative; }
+.note-highlight.unread::after { content: ""; position: absolute; top: -4px; left: -7px; width: 6px; height: 6px; border-radius: 50%; background: var(--focus); }
 .note-editor, .note-preview { position: fixed; z-index: 20; box-sizing: border-box; width: min(320px, calc(100vw - 16px)); padding: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: 0 8px 24px rgb(0 0 0 / 16%); overflow: auto; }
 main[data-modules] .note-editor button.note-edit {
   display: inline-grid; place-items: center; vertical-align: middle; font: inherit;
@@ -155,7 +157,7 @@ main[data-modules] .note-editor button.note-edit {
 .note-preview { user-select: none; }
 .note-editor blockquote { margin: 0 0 .5rem; padding-inline-start: .6rem; border-inline-start: 2px solid var(--border, currentColor); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .note-editor textarea { display: block; box-sizing: border-box; width: 100%; min-height: 4rem; font: inherit; }
-::highlight(note-selection) { background: color-mix(in srgb, currentColor 15%, transparent); text-decoration: underline dashed; }
+::highlight(note-selection) { background: color-mix(in srgb, #548cff 18%, transparent); text-decoration: underline dashed; }
 .note-preview { display: block; font-size: .875rem; overflow-wrap: anywhere; }
 .note-preview[hidden], .note-editor[hidden] { display: none; }
 main[data-modules] .markdown { white-space: normal; }
@@ -179,14 +181,14 @@ main[data-modules] .citation-marker { display: inline-flex; align-items: center;
 .citation-preview blockquote { white-space: pre-wrap; margin: 8px 0; overflow: auto; max-height: min(180px, 25vh); min-height: 0; }
 
 .citation-preview blockquote { user-select: text; }
-.citation-marker:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 4px; }
+.citation-marker:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; border-radius: 4px; }
 @media (pointer: coarse) { main[data-modules] .citation-marker { width: 44px; min-width: 44px; min-height: 44px; } }
 main[data-modules] .ui-button[hidden] { display: none; }
 
 
 /* Support Checkbox medium/emphasize-checked geometry; row owns interaction. */
-.choice-checkbox { display: grid; place-content: center; flex: 0 0 18px; height: 18px; box-sizing: border-box; border: 1px solid var(--line); border-radius: 4px; color: transparent; background: var(--surface); font-size: 13px; }
-[role="checkbox"][aria-checked="true"] .choice-checkbox { background: var(--solid); color: var(--surface); }
+.choice-checkbox { display: grid; place-content: center; flex: 0 0 18px; height: 18px; box-sizing: border-box; border: 1px solid light-dark(#737373, #737373); border-radius: 4px; color: transparent; background: var(--surface); font-size: 13px; }
+[role="checkbox"][aria-checked="true"] .choice-checkbox { background: var(--solid); color: var(--on-solid); border-color: var(--solid); }
 [role="checkbox"] { cursor: pointer; }
 
 main[data-modules] .choice-checkbox { flex: 0 0 18px; }
@@ -247,7 +249,7 @@ main[data-modules] .visualizer.expanded button { align-self: flex-end; }
 main[data-modules] .visualizer.expanded iframe { flex: 1; min-height: 0; height: 0; }
 
 button.pdf-figure { display: block; width: 100%; padding: 0; margin: 1em 0 .35em; cursor: zoom-in; overflow: hidden; background: white; }
-.pdf-figure img { display: block; width: 100%; height: auto; color: #161616; }
+.pdf-figure img { display: block; width: 100%; height: auto; color: #050505; }
 .pdf-figure-dialog { box-sizing: border-box; max-width: 98vw; max-height: 96vh; padding: .5rem; overflow: auto; }
 .pdf-figure-dialog::backdrop { background: #0009; }
 .pdf-figure-dialog button { position: sticky; top: 0; left: 0; width: auto; background: Canvas; color: CanvasText; }
@@ -293,7 +295,8 @@ main[data-modules] .pdf-passage p { white-space: normal; }
 .written-announcement { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 main[data-modules] .ui-button.module-continue { display: flex; width: fit-content; margin-inline: auto 0; }
 .update-pointers { pointer-events: none; position: fixed; inset-inline-end: 8px; bottom: 8px; z-index: 20; display: flex; gap: 4px; }
-.update-pointers button { pointer-events: auto; background: Canvas; color: CanvasText; border: 1px solid GrayText; border-radius: 12px; font: inherit; font-size: 12px; padding: 4px 8px; }
+.update-pointers button { pointer-events: auto; background: var(--color-background-primary, Canvas); color: var(--color-text-primary, CanvasText); border: 1px solid var(--color-border-primary, GrayText); border-radius: 12px; font: inherit; font-size: 12px; padding: 4px 8px; }
+.update-pointers button:focus-visible { outline: 2px solid var(--color-border-info, #548cff); outline-offset: 2px; }
 
 .update-pointers:has(button:not([hidden])) { max-width: 100%; }
 .update-pointers { inset-inline-start: 8px; }
@@ -314,29 +317,26 @@ main[data-modules] .ui-button.module-continue { display: flex; width: fit-conten
 .update-pointers button:is(:first-child, :last-child) { left: 50%; transform: translateX(-50%); width: 36px; height: 36px; padding: 0; border-radius: 50%; }
 .update-pointers button:is(:first-child, :last-child) .ui-label { display: none; }
 
-/* Cobalt lesson palette. Host surfaces outside the module retain their theme. */
+/* Cornflower Blue, Ink Black, and Paper White lesson palette. Host surfaces outside the module retain their theme. */
 body:has(main[data-modules]) {
-  --color-background-primary: light-dark(#fff, #192333);
-  --color-background-secondary: light-dark(#f6f8fc, #111925);
-  --color-border-primary: light-dark(#e2e9f2, #35465b);
-  --color-text-primary: light-dark(#172337, #edf3ff);
-  --color-text-secondary: light-dark(#536173, #b6c5db);
-  --color-text-info: light-dark(#2458c4, #98baff);
-  --color-border-info: var(--color-text-info);
-  --color-background-inverse: var(--color-text-info);
-  --color-text-inverse: light-dark(#fff, #111925);
+  --color-background-primary: light-dark(#ffffff, #121212);
+  --color-background-secondary: light-dark(#f5f5f5, #050505);
+  --color-border-primary: light-dark(#e0e0e0, #2a2a2a);
+  --color-text-primary: light-dark(#050505, #ffffff);
+  --color-text-secondary: light-dark(#595959, #a8a8a8);
+  --color-text-info: light-dark(#1e54c8, #548cff);
+  --color-border-info: #548cff;
+  --color-background-inverse: #548cff;
+  --color-text-inverse: #050505;
+  --color-background-success: light-dark(#f2f2f2, #1c1c1c);
+  --color-border-success: light-dark(#050505, #ffffff);
+  --color-background-danger: light-dark(#f7f7f7, #161616);
+  --color-border-danger: light-dark(#737373, #8c8c8c);
 }
-main[data-modules] {
-  --solid-hover: light-dark(#19469f, #b0caff);
-  --composer-focus: var(--focus);
-}
-main[data-modules] header b { background: var(--accent); color: var(--color-text-inverse); }
-main[data-modules] header small { color: var(--muted); }
-main[data-modules] .note-highlight,
-main[data-modules] .ui-composer.written-input { background: light-dark(#edf3ff, #24334a); }
-main[data-modules] .note-highlight { border-bottom-color: var(--accent); }
-main[data-modules] .assessment:not(.correct):not(.incorrect) { background: light-dark(#f8faff, #1d2a3c); }
+main[data-modules] .note-highlight { background: light-dark(#eef4ff, #16243d); border-bottom-color: var(--focus); }
+main[data-modules] .ui-composer.written-input { background: var(--fill); }
+main[data-modules] .assessment:not(.correct):not(.incorrect) { background: light-dark(#f5f5f5, #181818); border-color: light-dark(#737373, #8c8c8c); }
 main[data-modules] .ui-composer:has(textarea:enabled:not(:read-only)):not(:focus-within) {
-  outline: 1px solid light-dark(#77869c, #8193ac);
+  outline: 1px solid light-dark(#737373, #737373);
   outline-offset: -1px;
 }

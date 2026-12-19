@@ -14,7 +14,7 @@ async function measured(locator, fields) {
   return locator.evaluate((el, fields) => { const s = getComputedStyle(el); return Object.fromEntries(fields.map(k => [k, s[k]])); }, fields);
 }
 function compare(actual, expected, fields, context) {
-  // Support-app supplies the geometry and elevation. Supervisor supplies the Cobalt colours.
+  // Support-app supplies the geometry and elevation. Supervisor supplies the Cornflower theme colours.
   for (const field of fields) {
     if (field.endsWith('Color') || field === 'color') continue;
     const geometry = value => field === 'boxShadow' ? value.replace(/rgba?\([^)]*\)/g, 'colour') : value;
@@ -99,14 +99,16 @@ for (const width of [360, 640]) for (const theme of ['light', 'dark']) {
     await compareButton(page, save, reference[theme].Primary);
     await compareButton(page, frame.getByRole('button', { name: 'Cancel', exact: true }), reference[theme].Secondary);
     assert.equal(await citation.evaluate(el => getComputedStyle(el).color),
-      theme === 'light' ? 'rgb(36, 88, 196)' : 'rgb(152, 186, 255)', 'Cobalt citation colour');
+      theme === 'light' ? 'rgb(30, 84, 200)' : 'rgb(84, 140, 255)', 'accessible Cornflower citation colour');
     const normal = await save.evaluate(el => getComputedStyle(el).backgroundColor);
+    assert.equal(normal, 'rgb(84, 140, 255)', 'Cornflower primary button fill');
+    assert.equal(await save.evaluate(el => getComputedStyle(el).color), 'rgb(5, 5, 5)', 'Ink Black text on Cornflower fill');
     await save.hover();
     assert.notEqual(await save.evaluate(el => getComputedStyle(el).backgroundColor), normal);
     await box.focus();
     await box.press('Tab');
     await frame.getByRole('button', { name: 'Cancel', exact: true }).press('Tab');
-    assert.match(await save.evaluate(el => getComputedStyle(el).boxShadow), /0px 0px 0px 2px/);
+    assert.match(await save.evaluate(el => getComputedStyle(el).boxShadow), /rgb\(84, 140, 255\) 0px 0px 0px 2px/);
     const beforePending = await save.boundingBox();
     await save.click();
     await frame.locator('button[aria-busy=true]').waitFor();
