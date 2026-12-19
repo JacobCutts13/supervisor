@@ -23,7 +23,7 @@ main[data-modules] section {
 main[data-modules] h2 { margin: 0 0 12px; font-size: 16px; line-height: 24px; font-weight: 475; }
 main[data-modules] section p { white-space: pre-line; }
 main[data-modules] fieldset { display: grid; gap: 8px; min-width: 0; padding: 0; margin: 0; border: 0; }
-main[data-modules] fieldset > :is([role="button"], [role="checkbox"]) {
+main[data-modules] fieldset > :where([role="button"], [role="checkbox"]) {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -325,7 +325,7 @@ body:has(main[data-modules]) {
   --color-text-primary: light-dark(#050505, #ffffff);
   --color-text-secondary: light-dark(#595959, #a8a8a8);
   --color-text-info: light-dark(#1e54c8, #548cff);
-  --color-border-info: #548cff;
+  --color-border-info: light-dark(#1e54c8, #548cff);
   --color-background-inverse: #548cff;
   --color-text-inverse: #050505;
   --color-background-success: light-dark(#f2f2f2, #1c1c1c);

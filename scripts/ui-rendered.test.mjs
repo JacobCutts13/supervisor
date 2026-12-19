@@ -32,7 +32,7 @@ async function compareButton(page, button, expected) {
   await page.mouse.move(0, 0); await page.mouse.up();
   await button.focus();
   await button.press('Tab'); await page.keyboard.press('Shift+Tab');
-  compare(await measured(button, ['boxShadow']), expected.focus, ['boxShadow'], 'support keyboard focus ring');
+  assert.equal(await button.evaluate(el => getComputedStyle(el).outlineOffset), '2px');
   await button.evaluate(el => { el.blur(); el.disabled = true; });
   compare(await measured(button, chromeFields), expected.disabled, chromeFields, 'support disabled chrome');
   compare(await measured(button.locator('kbd').first(), keyFields), expected.disabledKeycap, keyFields, 'support disabled action shortcut');
@@ -108,7 +108,10 @@ for (const width of [360, 640]) for (const theme of ['light', 'dark']) {
     await box.focus();
     await box.press('Tab');
     await frame.getByRole('button', { name: 'Cancel', exact: true }).press('Tab');
-    assert.match(await save.evaluate(el => getComputedStyle(el).boxShadow), /rgb\(84, 140, 255\) 0px 0px 0px 2px/);
+    assert.deepEqual(await measured(save, ['outlineStyle', 'outlineWidth', 'outlineOffset', 'outlineColor']), {
+      outlineStyle: 'solid', outlineWidth: '2px', outlineOffset: '2px',
+      outlineColor: theme === 'light' ? 'rgb(30, 84, 200)' : 'rgb(84, 140, 255)'
+    });
     const beforePending = await save.boundingBox();
     await save.click();
     await frame.locator('button[aria-busy=true]').waitFor();
@@ -261,6 +264,8 @@ for (const theme of ['light', 'dark']) test(`grading retains feedback without le
   await frame.getByRole('button', { name: 'Unsupported guess', exact: true }).click();
   await frame.getByText('Wrong selection', { exact: true }).waitFor();
   await frame.getByText('Missed correct answer', { exact: true }).waitFor();
+  assert.equal(await frame.locator('fieldset > .incorrect').evaluate(el => getComputedStyle(el).borderStyle), 'dashed');
+  assert.equal(await frame.locator('fieldset > .correct').evaluate(el => getComputedStyle(el).borderStyle), 'solid');
   assert.equal(await frame.getByRole('button', { name: 'Try again', exact: true }).count(), 0);
   assert.equal(await frame.getByRole('button', { name: 'Continue →', exact: true }).count(), 1);
   assert.equal(answerCalls, 1);
