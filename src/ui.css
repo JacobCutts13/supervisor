@@ -1,12 +1,12 @@
 /* Support reference mapping and adaptations: docs/ui-reference.md. */
 main[data-modules] {
-  --muted: var(--color-text-secondary, light-dark(#636370, #b5b2bc));
-  --fill: var(--color-background-secondary, light-dark(#f9f9fc, #121113));
-  --solid: var(--color-background-inverse, light-dark(#1f1f28, #eeeef0));
-  --solid-hover: light-dark(#0b0b0e, #f8f8fc);
-  --on-solid: var(--color-text-inverse, light-dark(#fff, #121113));
-  --focus: var(--color-border-info, light-dark(#525cdb, #5159e5));
-  --composer-focus: var(--color-border-success, #1bd379);
+  --muted: var(--color-text-secondary, light-dark(#595959, #a8a8a8));
+  --fill: var(--color-background-secondary, light-dark(#f5f5f5, #050505));
+  --solid: var(--color-background-inverse, #548cff);
+  --solid-hover: light-dark(#3f7cff, #6b9dff);
+  --on-solid: var(--color-text-inverse, #050505);
+  --focus: var(--color-border-info, #548cff);
+  --composer-focus: var(--focus);
   --elevation-xs: 0 0 0 1px rgba(32,39,44,.08), 0 1px 1px rgba(32,39,44,.08);
 }
 main[data-modules] .ui-button {
@@ -18,7 +18,7 @@ main[data-modules] .ui-button {
   box-shadow: var(--secondary-shadow);
 }
 main[data-modules] .ui-button:hover:not(:disabled) { background: var(--fill); box-shadow: var(--secondary-hover-shadow); }
-main[data-modules] .ui-button:active:not(:disabled) { background: light-dark(#f0f0f5, #232225); box-shadow: var(--secondary-active-shadow); }
+main[data-modules] .ui-button:active:not(:disabled) { background: light-dark(#ebebeb, #1e1e1e); box-shadow: var(--secondary-active-shadow); }
 main[data-modules] .ui-button.primary { background: var(--solid); color: var(--on-solid); box-shadow: var(--primary-shadow); }
 main[data-modules] .ui-button.primary:hover:not(:disabled) { background: var(--solid-hover); box-shadow: var(--primary-hover-shadow); }
 main[data-modules] .ui-button.primary:active:not(:disabled) { background: var(--solid-hover); box-shadow: var(--primary-active-shadow); }
@@ -49,9 +49,9 @@ main[data-modules] {
   --secondary-hover-shadow: rgba(22, 26, 38, 0.16) 0px 0px 0px 1px inset, rgba(255, 255, 255, 0.2) 0px 0px 3px 1px inset, rgba(0, 0, 0, 0.12) 0px -1px 2px 0px inset;
   --secondary-active-shadow: rgba(22, 26, 38, 0.16) 0px 0px 0px 1px inset, rgba(255, 255, 255, 0.2) 0px 0px 3px 1px inset, rgba(0, 0, 0, 0.12) 0px -1px 2px 0px inset;
   --secondary-disabled-shadow: rgba(22, 26, 38, 0.08) 0px 0px 0px 1px inset, rgba(255, 255, 255, 0.2) 0px 0px 3px 1px inset, rgba(0, 0, 0, 0.12) 0px -1px 2px 0px inset;
-  --key-background: rgb(255, 255, 255);
-  --key-border: rgb(231, 231, 239);
-  --key-solid-border: rgba(255, 255, 255, 0.4);
+  --key-background: light-dark(#ffffff, #1c1c1c);
+  --key-border: light-dark(#d4d4d4, #3a3a3a);
+  --key-solid-border: rgba(5, 5, 5, 0.28);
   --key-weight: 550;
 }
 html[data-theme=dark] main[data-modules] {
@@ -63,20 +63,15 @@ html[data-theme=dark] main[data-modules] {
   --secondary-hover-shadow: rgba(32, 39, 44, 0.16) 0px 1px 4px 0px, rgba(32, 39, 44, 0.08) 0px 2px 16px 0px, rgba(255, 255, 255, 0.02) 1px 1px 2px 0px inset, rgba(255, 255, 255, 0.1) 0px 0px 1px 0px inset, rgba(22, 26, 38, 0.08) 0px 0px 0px 1px inset, rgba(255, 255, 255, 0.2) 0px 0px 2px 1px inset, rgba(0, 0, 0, 0.12) 0px -1px 1px 0px inset;
   --secondary-active-shadow: rgba(32, 39, 44, 0.16) 0px 1px 4px 0px, rgba(32, 39, 44, 0.08) 0px 2px 16px 0px, rgba(255, 255, 255, 0.02) 1px 1px 2px 0px inset, rgba(255, 255, 255, 0.1) 0px 0px 1px 0px inset, rgba(22, 26, 38, 0.08) 0px 0px 0px 1px inset, rgba(255, 255, 255, 0.2) 0px 0px 3px 1px inset, rgba(0, 0, 0, 0.12) 0px -1px 2px 0px inset;
   --secondary-disabled-shadow: none;
-  --key-background: rgb(43, 41, 45);
-  --key-border: rgb(73, 71, 78);
-  --key-solid-border: rgba(0, 0, 0, 0.2);
   --key-weight: 600;
   --elevation-xs: 0 1px 0 hsla(208,16%,15%,.08), 0 2px 5px hsla(208,16%,15%,.08), 1px 1px 2px rgba(255,255,255,.02) inset, 0 0 1px rgba(255,255,255,.1) inset;
 }
-main[data-modules] .ui-button.primary:disabled { background: light-dark(#8c8c9b, #6f6d78); color: var(--on-solid); box-shadow: none; }
-main[data-modules] .ui-button.ui-button:focus-visible:not(:disabled) { outline: none; box-shadow: 0 0 0 2px var(--focus); }
+main[data-modules] .ui-button.primary:disabled { background: light-dark(#e5e5e5, #262626); color: var(--muted); box-shadow: none; }
+main[data-modules] .ui-button.ui-button:focus-visible:not(:disabled) { outline: 2px solid var(--focus); outline-offset: 2px; }
 .ui-shortcut { display: inline-flex; gap: 2px; }
 @media (forced-colors: active) { main[data-modules] .ui-button:focus-visible { outline: 2px solid Highlight; } }
-main[data-modules] button.primary:disabled kbd { background: rgba(0, 0, 0, 0); color: rgb(255, 255, 255); border-color: rgb(255, 255, 255); }
-main[data-modules] button:not(.primary):disabled kbd { background: rgb(249, 249, 252); color: rgb(99, 99, 112); border-color: rgb(231, 231, 239); }
-html[data-theme=dark] main[data-modules] button.primary:disabled kbd { background: rgba(0, 0, 0, 0); color: rgb(18, 17, 19); border-color: rgba(0, 0, 0, 0.2); }
-html[data-theme=dark] main[data-modules] button:not(.primary):disabled kbd { background: rgb(43, 41, 45); color: rgb(181, 178, 188); border-color: rgb(73, 71, 78); }
+main[data-modules] button.primary:disabled kbd { background: rgba(0, 0, 0, 0); color: var(--muted); border-color: var(--key-border); }
+main[data-modules] button:not(.primary):disabled kbd { background: var(--fill); color: var(--muted); border-color: var(--key-border); }
 main[data-modules] .ui-button[hidden] { display: none; }
 
 @supports (field-sizing: content) { .ui-composer textarea { resize: none; } }

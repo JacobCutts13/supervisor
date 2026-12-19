@@ -14,7 +14,7 @@ async function measured(locator, fields) {
   return locator.evaluate((el, fields) => { const s = getComputedStyle(el); return Object.fromEntries(fields.map(k => [k, s[k]])); }, fields);
 }
 function compare(actual, expected, fields, context) {
-  // Support-app supplies the geometry and elevation. Supervisor supplies the Cobalt colours.
+  // Support-app supplies the geometry and elevation. Supervisor supplies the Cornflower theme colours.
   for (const field of fields) {
     if (field.endsWith('Color') || field === 'color') continue;
     const geometry = value => field === 'boxShadow' ? value.replace(/rgba?\([^)]*\)/g, 'colour') : value;
@@ -32,7 +32,7 @@ async function compareButton(page, button, expected) {
   await page.mouse.move(0, 0); await page.mouse.up();
   await button.focus();
   await button.press('Tab'); await page.keyboard.press('Shift+Tab');
-  compare(await measured(button, ['boxShadow']), expected.focus, ['boxShadow'], 'support keyboard focus ring');
+  assert.equal(await button.evaluate(el => getComputedStyle(el).outlineOffset), '2px');
   await button.evaluate(el => { el.blur(); el.disabled = true; });
   compare(await measured(button, chromeFields), expected.disabled, chromeFields, 'support disabled chrome');
   compare(await measured(button.locator('kbd').first(), keyFields), expected.disabledKeycap, keyFields, 'support disabled action shortcut');
@@ -99,14 +99,19 @@ for (const width of [360, 640]) for (const theme of ['light', 'dark']) {
     await compareButton(page, save, reference[theme].Primary);
     await compareButton(page, frame.getByRole('button', { name: 'Cancel', exact: true }), reference[theme].Secondary);
     assert.equal(await citation.evaluate(el => getComputedStyle(el).color),
-      theme === 'light' ? 'rgb(36, 88, 196)' : 'rgb(152, 186, 255)', 'Cobalt citation colour');
+      theme === 'light' ? 'rgb(30, 84, 200)' : 'rgb(84, 140, 255)', 'accessible Cornflower citation colour');
     const normal = await save.evaluate(el => getComputedStyle(el).backgroundColor);
+    assert.equal(normal, 'rgb(84, 140, 255)', 'Cornflower primary button fill');
+    assert.equal(await save.evaluate(el => getComputedStyle(el).color), 'rgb(5, 5, 5)', 'Ink Black text on Cornflower fill');
     await save.hover();
     assert.notEqual(await save.evaluate(el => getComputedStyle(el).backgroundColor), normal);
     await box.focus();
     await box.press('Tab');
     await frame.getByRole('button', { name: 'Cancel', exact: true }).press('Tab');
-    assert.match(await save.evaluate(el => getComputedStyle(el).boxShadow), /0px 0px 0px 2px/);
+    assert.deepEqual(await measured(save, ['outlineStyle', 'outlineWidth', 'outlineOffset', 'outlineColor']), {
+      outlineStyle: 'solid', outlineWidth: '2px', outlineOffset: '2px',
+      outlineColor: theme === 'light' ? 'rgb(30, 84, 200)' : 'rgb(84, 140, 255)'
+    });
     const beforePending = await save.boundingBox();
     await save.click();
     await frame.locator('button[aria-busy=true]').waitFor();
@@ -259,6 +264,8 @@ for (const theme of ['light', 'dark']) test(`grading retains feedback without le
   await frame.getByRole('button', { name: 'Unsupported guess', exact: true }).click();
   await frame.getByText('Wrong selection', { exact: true }).waitFor();
   await frame.getByText('Missed correct answer', { exact: true }).waitFor();
+  assert.equal(await frame.locator('fieldset > .incorrect').evaluate(el => getComputedStyle(el).borderStyle), 'dashed');
+  assert.equal(await frame.locator('fieldset > .correct').evaluate(el => getComputedStyle(el).borderStyle), 'solid');
   assert.equal(await frame.getByRole('button', { name: 'Try again', exact: true }).count(), 0);
   assert.equal(await frame.getByRole('button', { name: 'Continue →', exact: true }).count(), 1);
   assert.equal(answerCalls, 1);

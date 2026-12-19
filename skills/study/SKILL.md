@@ -22,7 +22,7 @@ For a `visualizer`, author one self-contained `<!doctype html>` document with in
 Create a standalone, interactive teaching diagram. When a source figure exists, preserve its visual structure, spatial relationships and terminology.
 
 - Use one padded callout (25 words total) with a bold inline takeaway and one action to try.
-- Start at the decision, setup complete. Let learners act on independent parts in any order. Outline those parts in indigo (`#525CDB`), keeping fills for state.
+- Start at the decision, setup complete. Let learners act on independent parts in any order. Outline those parts in Cornflower Blue (`#548CFF`), keeping fills for state.
 - Show consequences in place, without commentary. Use rounded boxes, dashed empty slots and a border for the next item.
 - Keep the diagram compact. Place annotations above or below rows, clear of arrows. Below the callout, put a grey icon-only Reset button in the top-right of the diagram box (accessible name “Reset”, disabled until interaction).
 - At 300px wide keep text at least 12px after scaling. Size boxes for their longest label with padding and wrap only between words. Prefer HTML labels and reserve SVG for connectors.

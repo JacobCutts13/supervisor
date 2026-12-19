@@ -16,7 +16,7 @@ export async function buildWidget(entry = "src/widget.ts") {
   return `<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>
 /* ${license} */
 @font-face { font-family: Inter; src: url(data:font/woff2;base64,${readFileSync(font, "base64")}); font-weight: 100 900; }
-body{font:16px Georgia;color:light-dark(#20392e,#eff5ef);background:light-dark(#fffcf3,#1a191b)}
+body{font:16px Georgia;color:light-dark(#050505,#ffffff);background:light-dark(#ffffff,#050505)}
 html{color-scheme:light dark}main{max-width:40em;margin:auto;padding:12px}
 button{display:block;padding:12px;margin:6px 0;width:100%;text-align:left;color:inherit;background:transparent;border:1px solid}
 ${css}
